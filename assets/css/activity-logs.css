@@ -24,7 +24,15 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--milk); color: var(--text); font-family: var(--font-sans); }
+body {
+  margin: 0;
+  background: var(--milk);
+  color: var(--text-body);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
 .sidebar {
   width: var(--sidebar-width);
   min-width: var(--sidebar-width);
@@ -53,6 +61,13 @@ body { margin: 0; background: var(--milk); color: var(--text); font-family: var(
   padding: 14px 20px;
   margin: 0 0 18px;
   border-bottom: 1px solid var(--border-subtle);
+}
+.sidebar a,
+.sidebar a:hover,
+.sidebar a:focus,
+.sidebar a:active,
+.sidebar span {
+  text-decoration: none;
 }
 .brand-link { display: flex; justify-content: center; align-items: center; width: 100%; margin: 0; padding: 0; text-align: center; }
 .sidebar-logo {
