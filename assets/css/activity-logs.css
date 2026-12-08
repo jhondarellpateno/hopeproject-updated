@@ -99,6 +99,19 @@ body { margin: 0; background: var(--milk); color: var(--text); font-family: var(
   color: var(--text-muted);
 }
 .nav-list { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; padding: 0; list-style: none; }
+.sidebar a,
+.nav-link,
+.nav-link:hover,
+.nav-link:focus,
+.nav-link.active,
+.nav-link span,
+.sidebar .nav-item,
+.sidebar .nav-item:hover,
+.sidebar .nav-item:focus,
+.sidebar .nav-item.active,
+.sidebar .nav-item span {
+  text-decoration: none;
+}
 .nav-item {
   display: flex;
   align-items: center;
@@ -181,7 +194,14 @@ body.sidebar-hidden .dashboard-sidebar-toggle { left: 10px; }
 .header-badge { color: var(--green); font-size: .72rem; font-weight: 700; letter-spacing: .12em; }
 .dashboard-header h1 { margin: 8px 0; color: var(--green-dark); font-size: clamp(1.7rem, 3vw, 2.3rem); }
 .dashboard-header p { margin: 0; color: var(--muted); }
-.logs-card { max-width: 1120px; margin: 0 auto; padding: 22px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 8px 24px rgba(31, 68, 48, .06); }
+.logs-card { max-width: 1120px; margin: 0 auto; padding: 22px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 8px 24px rgba(31, 68, 48, .06); animation: logs-card-pop-in 360ms ease-out both; }
+@keyframes logs-card-pop-in {
+  from { opacity: 0; transform: scale(0.96) translateY(12px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logs-card { animation: none; }
+}
 .logs-filters { display: grid; grid-template-columns: auto minmax(180px, 1fr) auto minmax(160px, .7fr) auto; align-items: center; gap: 10px; margin-bottom: 18px; }
 .logs-filters label { color: var(--green-dark); font-size: .85rem; font-weight: 700; }
 .logs-filters input,.logs-filters select { min-width: 0; height: 40px; padding: 0 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--milk); color: var(--text); font: inherit; }
@@ -257,3 +277,7 @@ body.dashboard-page .sidebar .sidebar-brand img {
   padding: 0;
   object-fit: contain;
 }
+
+.activity-logs-page .nav-section-title { margin-bottom: 8px; }
+.activity-logs-page .nav-list { gap: 8px; }
+.activity-logs-page .nav-item { padding-top: 9px; padding-bottom: 9px; }

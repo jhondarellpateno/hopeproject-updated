@@ -310,34 +310,16 @@ $high_risk_assessments_count = $high_risk_assessments_q ? mysqli_fetch_assoc($hi
                 <div class="quick-nav-block">
                     <span class="quick-nav-title">DIRECT PORTAL ACCESS</span>
                     <div class="quick-nav-buttons">
-                        <a href="users.php?role=Guidance+counsellor" class="quick-btn">
+                        <a href="users.php" class="quick-btn">
                             <span class="qbtn-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                                     stroke="currentColor" stroke-width="2" stroke-linecap="round"
                                     stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                                    <circle cx="12" cy="7" r="4"></circle>
+                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                    <circle cx="9" cy="7" r="4"></circle>
+                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
                                 </svg></span>
-                            <span class="qbtn-label">Guidance Counsellors</span>
-                        </a>
-                        <a href="users.php?role=Student" class="quick-btn">
-                            <span class="qbtn-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-                                    stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                    stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
-                                    <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
-                                </svg></span>
-                            <span class="qbtn-label">Students</span>
-                        </a>
-                        <a href="users.php?role=Teacher" class="quick-btn">
-                            <span class="qbtn-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-                                    stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                    stroke-linejoin="round" aria-hidden="true">
-                                    <rect x="3" y="3" width="7" height="7"></rect>
-                                    <rect x="14" y="3" width="7" height="7"></rect>
-                                    <rect x="14" y="14" width="7" height="7"></rect>
-                                    <rect x="3" y="14" width="7" height="7"></rect>
-                                </svg></span>
-                            <span class="qbtn-label">Teachers</span>
+                            <span class="qbtn-label">Users</span>
                         </a>
                         <a href="appointments.php" class="quick-btn">
                             <span class="qbtn-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
@@ -357,6 +339,14 @@ $high_risk_assessments_count = $high_risk_assessments_q ? mysqli_fetch_assoc($hi
                                     <line x1="6" y1="20" x2="6" y2="14"></line>
                                 </svg></span>
                             <span class="qbtn-label">Assessment Records</span>
+                        </a>
+                        <a href="activity-logs.php" class="quick-btn">
+                            <span class="qbtn-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M3 3v18h18"></path>
+                                    <path d="m19 9-5 5-4-4-3 3"></path>
+                                </svg></span>
+                            <span class="qbtn-label">Activity Logs</span>
                         </a>
                     </div>
                 </div>

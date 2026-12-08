@@ -2244,10 +2244,10 @@ body:has(.profcontainer) > br {
   border-color: #2e5a44;
   transform: translateY(-1px);
 }
-.dashboard-page .quick-nav-buttons {
+.dashboard-page .showcase-card .quick-nav-buttons {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
 }
 .dashboard-page .quick-btn {
   display: flex;
@@ -2283,7 +2283,7 @@ body:has(.profcontainer) > br {
   background: #2c5e43;
   border-radius: 8px;
 }
-.dashboard-page .quick-btn .qbtn-label {
+.dashboard-page .showcase-card .quick-btn .qbtn-label {
   display: block;
   flex: 1;
   min-width: 0;
@@ -2295,8 +2295,9 @@ body:has(.profcontainer) > br {
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  padding: 8px 12px;
 }
 .dashboard-page .quick-nav-buttons .qbtn-icon svg {
   display: block;
@@ -2547,8 +2548,8 @@ body:has(.profcontainer) > br {
     width: 100%;
     justify-content: center;
   }
-  .dashboard-page .quick-nav-buttons {
-    grid-template-columns: 1fr;
+  .dashboard-page .showcase-card .quick-nav-buttons {
+    grid-template-columns: repeat(2, 1fr);
   }
   .counsellor-dashboard > .profcontainer {
     padding: 18px 14px;
