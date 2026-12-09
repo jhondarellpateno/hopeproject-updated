@@ -73,7 +73,7 @@ if ($isCounsellor) {
                 http_response_code(404);
                 $selectedIntakeError = 'The selected student could not be found.';
             } else {
-                $intakeQuery = $conn->prepare("SELECT * FROM intake_assessments WHERE user_id = ? LIMIT 1");
+                $intakeQuery = $conn->prepare("SELECT user_id, student_name, student_age, assessment_date, responses_json, submitted_at, status, is_high_risk, risk_flags, counselor_action_status, counselor_notes, consent_given FROM intake_assessments WHERE user_id = ? LIMIT 1");
                 if (!$intakeQuery) {
                     die("Unable to load the intake interview.");
                 }
@@ -260,12 +260,12 @@ $escapeIntake = static function ($value) {
             <div class="card intake-review-card">
                 <div class="card-header">
                     <span class="card-tag">CONFIDENTIAL STUDENT RECORD</span>
-                    <h2 class="card-title">Intake Interview Questionnaire</h2>
+                    <h2 class="card-title">Self-Assessment Checklist</h2>
                 </div>
                 <?php if ($selectedIntakeError !== ''): ?>
                     <p class="intake-review-empty" role="alert"><?= $escapeIntake($selectedIntakeError) ?></p>
                 <?php elseif (!$selectedIntakeRecord): ?>
-                    <p class="intake-review-empty">No Intake Interview Questionnaire has been submitted by this student yet.</p>
+                    <p class="intake-review-empty">No Self-Assessment Checklist has been submitted by this student yet.</p>
                 <?php else: ?>
                     <?php
                     $intakeDate = trim((string) ($selectedIntakeRecord['assessment_date'] ?? ''));
@@ -273,30 +273,11 @@ $escapeIntake = static function ($value) {
                         $intakeDate = date('Y-m-d', strtotime((string) $selectedIntakeRecord['submitted_at']));
                     }
                     $intakeDate = $intakeDate !== '' ? $intakeDate : 'N/A';
-                    $preferredAppointment = trim((string) ($selectedIntakeRecord['preferred_day'] ?? '') . ' ' . (string) ($selectedIntakeRecord['preferred_time_slot'] ?? ''));
-                    $preferredAppointment = $preferredAppointment !== '' ? $preferredAppointment : 'N/A';
-                    ?>
-                    <div class="intake-review-summary">
-                        <div><strong>Student</strong><span><?= $escapeIntake(($selectedIntakeRecord['student_name'] ?? '') ?: ($selectedIntakeStudent['name'] ?? 'N/A')) ?></span></div>
-                        <div><strong>Age</strong><span><?= $escapeIntake(($selectedIntakeRecord['student_age'] ?? '') ?: ($selectedIntakeStudent['age'] ?? 'N/A')) ?></span></div>
-                        <div><strong>Course &amp; Year</strong><span><?= $escapeIntake($selectedIntakeRecord['course_year'] ?? 'N/A') ?></span></div>
-                        <div><strong>Date</strong><span><?= $escapeIntake($intakeDate) ?></span></div>
-                        <div><strong>Appointment preference</strong><span><?= $escapeIntake($preferredAppointment) ?></span></div>
-                        <div><strong>Submitted</strong><span><?= $escapeIntake($selectedIntakeRecord['submitted_at'] ?? 'N/A') ?></span></div>
-                    </div>
-                    <?php
-                    $intakeLabels = $selectedIntakeResponses['_labels'] ?? [];
-                    if (!is_array($intakeLabels)) {
-                        $intakeLabels = [];
-                    }
-                    $intakeSectionTitles = [
-                        'personal_psychosocial' => '1. Personal / Psycho-Social',
-                        'mental_intellectual' => '2. Mental / Intellectual',
-                        'physical' => '3. Physical',
-                        'interpersonal_relationships' => '4. Interpersonal Relationships',
-                        'spiritual_moral' => '5. Spiritual / Moral',
-                        'checklists' => '6. Self-Assessment Checklists'
-                    ];
+                    $intakeSubmittedAt = trim((string) ($selectedIntakeRecord['submitted_at'] ?? '')) ?: 'N/A';
+                    $intakeIsHighRisk = !empty($selectedIntakeRecord['is_high_risk']);
+                    $intakeRiskFlags = trim((string) ($selectedIntakeRecord['risk_flags'] ?? ''));
+                    $intakeActionStatus = trim((string) ($selectedIntakeRecord['counselor_action_status'] ?? '')) ?: 'Pending Review';
+                    $intakeCounselorNotes = trim((string) ($selectedIntakeRecord['counselor_notes'] ?? ''));
                     $intakeChecklistTitles = [
                         'thoughts' => 'Thoughts',
                         'physical_sensations' => 'Physical Sensations',
@@ -305,47 +286,40 @@ $escapeIntake = static function ($value) {
                         'feelings' => 'Feelings',
                         'images' => 'Images'
                     ];
+                    $intakeChecklistResponses = is_array($selectedIntakeResponses['checklists'] ?? null)
+                        ? $selectedIntakeResponses['checklists']
+                        : [];
                     ?>
-                    <?php foreach ($selectedIntakeResponses as $sectionKey => $sectionValues): ?>
-                        <?php if ($sectionKey === '_labels') { continue; } ?>
-                        <?php if (!is_array($sectionValues)) { continue; } ?>
-                        <section class="intake-review-section">
-                            <h3><?= $escapeIntake($intakeLabels['sections'][$sectionKey] ?? $intakeSectionTitles[$sectionKey] ?? ucfirst(str_replace('_', ' ', $sectionKey))) ?></h3>
-                            <?php if ($sectionKey === 'checklists'): ?>
-                                <?php foreach ($sectionValues as $checklistKey => $checklistValues): ?>
-                                    <?php if (!is_array($checklistValues)) { continue; } ?>
-                                    <div class="intake-review-checklist">
-                                        <h4><?= $escapeIntake($intakeLabels['checklists'][$checklistKey] ?? $intakeChecklistTitles[$checklistKey] ?? ucfirst(str_replace('_', ' ', $checklistKey))) ?></h4>
-                                        <?php
-                                        $selectedItems = isset($checklistValues['selected']) && is_array($checklistValues['selected'])
-                                            ? implode(', ', $checklistValues['selected'])
-                                            : '';
-                                        $otherItems = is_scalar($checklistValues['other'] ?? null) ? trim((string) ($checklistValues['other'] ?? '')) : '';
-                                        $checklistDisplay = trim($selectedItems . ($otherItems !== '' ? ($selectedItems !== '' ? ', ' : '') . 'Other: ' . $otherItems : ''));
-                                        ?>
-                                        <p><?= $checklistDisplay !== '' ? nl2br($escapeIntake($checklistDisplay)) : 'No items selected.' ?></p>
-                                    </div>
-                                <?php endforeach; ?>
-                            <?php else: ?>
-                                <dl class="intake-review-list">
-                                    <?php foreach ($sectionValues as $fieldKey => $fieldValue): ?>
-                                        <?php
-                                        if (is_array($fieldValue)) {
-                                            $answer = is_scalar($fieldValue['answer'] ?? null) ? trim((string) ($fieldValue['answer'] ?? '')) : '';
-                                            $details = is_scalar($fieldValue['details'] ?? null) ? trim((string) ($fieldValue['details'] ?? '')) : '';
-                                            $fieldDisplay = trim($answer . ($details !== '' ? ($answer !== '' ? ' — ' : '') . $details : ''));
-                                        } else {
-                                            $fieldDisplay = is_scalar($fieldValue) ? trim((string) $fieldValue) : '';
-                                        }
-                                        ?>
-                                        <?php if ($fieldDisplay !== ''): ?>
-                                            <div><dt><?= $escapeIntake($intakeLabels['fields'][$sectionKey][$fieldKey] ?? ucfirst(str_replace('_', ' ', $fieldKey))) ?></dt><dd><?= nl2br($escapeIntake($fieldDisplay)) ?></dd></div>
-                                        <?php endif; ?>
-                                    <?php endforeach; ?>
-                                </dl>
-                            <?php endif; ?>
-                        </section>
-                    <?php endforeach; ?>
+                    <div class="intake-review-summary">
+                        <div><strong>Student</strong><span><?= $escapeIntake(($selectedIntakeRecord['student_name'] ?? '') ?: ($selectedIntakeStudent['name'] ?? 'N/A')) ?></span></div>
+                        <div><strong>Age</strong><span><?= $escapeIntake(($selectedIntakeRecord['student_age'] ?? '') ?: ($selectedIntakeStudent['age'] ?? 'N/A')) ?></span></div>
+                        <div><strong>Date</strong><span><?= $escapeIntake($intakeDate) ?></span></div>
+                        <div><strong>Submitted</strong><span><?= $escapeIntake($intakeSubmittedAt) ?></span></div>
+                        <div><strong>Risk Status</strong><span class="<?= $intakeIsHighRisk ? 'risk-status-pill' : 'standard-status-pill' ?>"><?= $intakeIsHighRisk ? 'High Risk' : 'Standard' ?></span></div>
+                        <div><strong>Risk Flags</strong><span><?= $intakeRiskFlags !== '' ? $escapeIntake($intakeRiskFlags) : 'None flagged' ?></span></div>
+                        <div><strong>Counsellor Action Status</strong><span><?= $escapeIntake($intakeActionStatus) ?></span></div>
+                        <div><strong>Counsellor Notes</strong><span><?= $intakeCounselorNotes !== '' ? nl2br($escapeIntake($intakeCounselorNotes)) : 'No notes recorded.' ?></span></div>
+                    </div>
+                    <section class="intake-review-section">
+                        <h3>Self-Assessment Checklists</h3>
+                        <?php foreach ($intakeChecklistTitles as $checklistKey => $checklistTitle): ?>
+                            <?php
+                            $checklistValues = $intakeChecklistResponses[$checklistKey] ?? [];
+                            if (!is_array($checklistValues)) {
+                                $checklistValues = [];
+                            }
+                            $selectedValues = is_array($checklistValues['selected'] ?? null) ? $checklistValues['selected'] : [];
+                            $selectedItems = array_values(array_filter($selectedValues, 'is_scalar'));
+                            $selectedText = implode(', ', array_map('strval', $selectedItems));
+                            $otherText = is_scalar($checklistValues['other'] ?? null) ? trim((string) ($checklistValues['other'] ?? '')) : '';
+                            $checklistDisplay = trim($selectedText . ($otherText !== '' ? ($selectedText !== '' ? ', ' : '') . 'Other: ' . $otherText : ''));
+                            ?>
+                            <div class="intake-review-checklist">
+                                <h4><?= $escapeIntake($checklistTitle) ?></h4>
+                                <p><?= $checklistDisplay !== '' ? nl2br($escapeIntake($checklistDisplay)) : 'No items selected.' ?></p>
+                            </div>
+                        <?php endforeach; ?>
+                    </section>
                 <?php endif; ?>
             </div>
         </section>
@@ -415,7 +389,7 @@ $escapeIntake = static function ($value) {
                         </div>
                         <?php if ($isCounsellor): ?>
                         <div class="portal-card-actions">
-                            <a class="view-intake-link" href="students.php?intake_user_id=<?= (int) $row['user_id'] ?>#student-intake">View Intake Interview</a>
+                            <a class="view-intake-link" href="students.php?intake_user_id=<?= (int) $row['user_id'] ?>#student-intake">View Self-Assessment</a>
                         </div>
                         <?php endif; ?>
                         <?php if ($isTeacher): ?>

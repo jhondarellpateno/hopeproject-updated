@@ -69,8 +69,6 @@ $checklistGroups = [
     'feelings' => ['title' => 'Feelings', 'items' => ['angry', 'excited', 'relaxed', 'restless', 'hopeful', 'guilty', 'envious', 'energetic', 'shameful', 'fearful', 'contented', 'lonely', 'tense', 'bored', 'hopeless', 'regretful', 'jealous', 'helpless', 'happy', 'anxious', 'depressed', 'sad', 'annoyed', 'unhappy', 'panic']],
     'images' => ['title' => 'Images', 'items' => ['being happy', 'being trapped', 'being in charge', 'being hurt', 'succeeding', 'being aggressive', 'being promiscuous', 'failing', 'being laughed at', 'losing control', 'not coping', 'hurting others', 'being talked about', 'being helpless', 'being followed']]
 ];
-$preferredDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-$preferredTimeSlots = ['8:30 am', '9:30 am', '10:30 am', '1:30 pm', '2:30 pm', '3:30 pm', '4:30 pm'];
 $escape = static function ($value) {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 };
@@ -82,7 +80,7 @@ if (empty($_SESSION['intake_assessment_csrf'])) {
     $_SESSION['intake_assessment_csrf'] = bin2hex(random_bytes(32));
 }
 $csrfToken = $_SESSION['intake_assessment_csrf'];
-$existingStatement = $conn->prepare('SELECT * FROM intake_assessments WHERE user_id = ? LIMIT 1');
+$existingStatement = $conn->prepare('SELECT user_id, student_name, student_age, assessment_date, responses_json, submitted_at, status, is_high_risk, risk_flags, consent_given FROM intake_assessments WHERE user_id = ? LIMIT 1');
 if ($existingStatement === false) {
     die('Unable to load your questionnaire.');
 }
@@ -92,17 +90,12 @@ if (!$existingStatement->execute()) {
 }
 $existingAssessment = $existingStatement->get_result()->fetch_assoc();
 $existingStatement->close();
-$savedResponses = $existingAssessment ? json_decode((string) $existingAssessment['responses_json'], true) : [];
+$savedResponses = $existingAssessment ? json_decode((string) ($existingAssessment['responses_json'] ?? '{}'), true) : [];
 if (!is_array($savedResponses)) {
     $savedResponses = [];
 }
 $formResponses = $savedResponses;
-$courseYear = (string) ($existingAssessment['course_year'] ?? '');
 $assessmentDate = (string) ($existingAssessment['assessment_date'] ?? date('Y-m-d'));
-$presentingConcern = (string) ($existingAssessment['presenting_concern'] ?? '');
-$baselineScore = (int) ($existingAssessment['baseline_score'] ?? 5);
-$preferredDay = (string) ($existingAssessment['preferred_day'] ?? '');
-$preferredTimeSlot = (string) ($existingAssessment['preferred_time_slot'] ?? '');
 $consentGiven = (int) ($existingAssessment['consent_given'] ?? 0) === 1;
 $errorMessage = '';
 $feedback = $_SESSION['intake_assessment_feedback'] ?? null;
@@ -122,17 +115,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['assessment_action']))
         exit('Invalid questionnaire action.');
     }
     $consentGiven = isset($_POST['consent_given']) && $_POST['consent_given'] === '1';
-    $courseYear = '';
     $assessmentDate = date('Y-m-d');
-    $presentingConcern = '';
-    $baselineInput = '';
-    $baselineScore = 0;
-    $preferredDay = '';
-    $preferredTimeSlot = '';
     $submittedResponses = $_POST['responses'] ?? [];
     if (!is_array($submittedResponses)) {
         $submittedResponses = [];
-        $errorMessage = 'Please submit the questionnaire fields in the expected format.';
+        $errorMessage = 'Please submit the checklist fields in the expected format.';
     }
 
     $formResponses = [];
@@ -221,34 +208,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['assessment_action']))
             $isHighRisk = count($riskFlags) > 0;
             $riskFlagsText = $isHighRisk ? implode(', ', $riskFlags) : null;
             $studentAge = $age;
-            $baselineForDb = null;
+            $submittedAt = $isSubmitted ? date('Y-m-d H:i:s') : null;
             $saveStatement = $conn->prepare("INSERT INTO intake_assessments
-                (user_id, student_name, student_age, course_year, assessment_date, presenting_concern, baseline_score,
-                 responses_json, preferred_day, preferred_time_slot, status, is_high_risk, risk_flags, consent_given)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (user_id, student_name, student_age, assessment_date, responses_json, submitted_at, status, is_high_risk, risk_flags, consent_given)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE student_name = VALUES(student_name), student_age = VALUES(student_age),
-                 course_year = VALUES(course_year), assessment_date = VALUES(assessment_date),
-                 presenting_concern = VALUES(presenting_concern), baseline_score = VALUES(baseline_score),
-                 responses_json = VALUES(responses_json), preferred_day = VALUES(preferred_day),
-                 preferred_time_slot = VALUES(preferred_time_slot), status = VALUES(status),
-                 is_high_risk = VALUES(is_high_risk), risk_flags = VALUES(risk_flags),
-                 consent_given = VALUES(consent_given),
-                 submitted_at = IF(VALUES(status) = 'submitted', CURRENT_TIMESTAMP, NULL)");
+                 assessment_date = VALUES(assessment_date), responses_json = VALUES(responses_json),
+                 submitted_at = VALUES(submitted_at), status = VALUES(status), is_high_risk = VALUES(is_high_risk),
+                 risk_flags = VALUES(risk_flags), consent_given = VALUES(consent_given)");
             if ($saveStatement === false) {
                 die('Unable to prepare the questionnaire save.');
             }
             $saveStatement->bind_param(
-                'isssssissssisi',
+                'issssssisi',
                 $userId,
                 $name,
                 $studentAge,
-                $courseYear,
                 $assessmentDate,
-                $presentingConcern,
-                $baselineForDb,
                 $responsesJson,
-                $preferredDay,
-                $preferredTimeSlot,
+                $submittedAt,
                 $assessmentStatus,
                 $isHighRisk,
                 $riskFlagsText,
@@ -275,7 +253,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['assessment_action']))
                 require_once __DIR__ . '/activity-log-schema.php';
                 logActivity($conn, $userId, $name, 'Student', 'Assessment Submitted', 'Submitted an intake interview assessment.');
                 if ($isHighRisk) {
-                    $summary = 'Baseline rating: ' . $baselineScore . '/10. Risk indicators: ' . implode(', ', $riskFlags) . '.';
+                    $summary = 'Checklist risk indicators: ' . implode(', ', $riskFlags) . '.';
                     $notificationStatement = $conn->prepare("INSERT INTO counselor_notifications
                         (assessment_id, student_id, student_name, alert_level, summary, is_read)
                         VALUES (?, ?, ?, 'HIGH PRIORITY', ?, 0)
@@ -328,7 +306,7 @@ $existingStatus = (string) ($existingAssessment['status'] ?? 'draft');
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Intake Interview - H.O.P.E.</title>
+    <title>Self-Assessment Checklists - H.O.P.E.</title>
     <link rel="stylesheet" href="../assets/css/assessments.css">
 </head>
 <body class="dashboard-page student-dashboard">
@@ -360,8 +338,8 @@ $existingStatus = (string) ($existingAssessment['status'] ?? 'draft');
         <header class="dashboard-header">
             <div class="header-titles">
                 <span class="header-badge">STUDENT PORTAL</span>
-                <h1 class="header-title">INTAKE INTERVIEW QUESTIONNAIRE</h1>
-                <p class="header-subtitle">A confidential questionnaire to help your Guidance Counsellor understand how to support you.</p>
+                <h1 class="header-title">SELF-ASSESSMENT CHECKLISTS</h1>
+                <p class="header-subtitle">A confidential checklist to help your Guidance Counsellor understand how to support you.</p>
             </div>
         </header>
         <?php if (is_string($feedback) && $feedback !== ''): ?>
@@ -371,7 +349,7 @@ $existingStatus = (string) ($existingAssessment['status'] ?? 'draft');
             <div class="intake-feedback intake-feedback-error" role="alert"><?= $escape($errorMessage) ?></div>
         <?php endif; ?>
         <?php if (is_array($confirmation) && !empty($confirmation['submitted'])): ?>
-            <div class="intake-feedback intake-feedback-success" role="status">Your Intake Interview Questionnaire has been submitted to the Guidance Counsellor.</div>
+            <div class="intake-feedback intake-feedback-success" role="status">Your Self-Assessment Checklists have been submitted to the Guidance Counsellor.</div>
             <?php if (!empty($confirmation['high_risk'])): ?>
                 <section class="crisis-support-banner" role="alert" aria-labelledby="crisis-support-title">
                     <div><span class="crisis-eyebrow">IMMEDIATE SUPPORT</span><h2 id="crisis-support-title">Crisis Support &amp; Campus Emergency</h2></div>

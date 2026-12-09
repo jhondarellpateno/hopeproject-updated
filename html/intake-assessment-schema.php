@@ -94,6 +94,18 @@ function ensureIntakeAssessmentsTable($conn)
             $columns[$columnName] = ['Field' => $columnName, 'Type' => $definition];
         }
     }
+    $legacyInsertDefaults = ['course_year', 'preferred_day', 'preferred_time_slot'];
+    foreach ($legacyInsertDefaults as $columnName) {
+        if (isset($columns[$columnName]) && $columns[$columnName]['Default'] === null) {
+            if (!$conn->query("ALTER TABLE intake_assessments ALTER COLUMN `$columnName` SET DEFAULT ''")) {
+                die('Unable to make legacy questionnaire fields optional.');
+            }
+            $columns[$columnName]['Default'] = '';
+        }
+    }
+
+
+
 
     if (isset($columns['interview_date']) && isset($columns['assessment_date'])) {
         if (!$conn->query('UPDATE intake_assessments SET assessment_date = interview_date WHERE assessment_date IS NULL')) {

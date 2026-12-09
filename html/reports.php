@@ -414,7 +414,7 @@
             die('Unable to load safety notifications.');
         }
         $unreadSafetyCount = (int) ($unreadCountResult->fetch_assoc()['unread_count'] ?? 0);
-        $unreadSafetyAlerts = $conn->query("SELECT n.assessment_id, n.student_name, n.summary, n.created_at, a.baseline_score, a.risk_flags
+        $unreadSafetyAlerts = $conn->query("SELECT n.assessment_id, n.student_name, n.summary, n.created_at, a.risk_flags
             FROM counselor_notifications AS n INNER JOIN intake_assessments AS a ON a.assessment_id = n.assessment_id
             WHERE n.is_read = 0 AND n.alert_level = 'HIGH PRIORITY' AND n.teacher_report_id IS NULL
             ORDER BY n.created_at DESC, n.notif_id DESC LIMIT 5");
@@ -446,9 +446,9 @@
     if ($tabFilter === 'high_risk') {
         $visibleAssessmentWhere .= ' AND a.is_high_risk = 1';
     }
-    $assessmentRecords = $conn->query("SELECT a.assessment_id, a.user_id, a.student_name, a.student_age, a.course_year,
-        a.assessment_date, a.presenting_concern, a.baseline_score, a.status, a.is_high_risk, a.risk_flags,
-        a.counselor_action_status, a.submitted_at, u.name AS current_student_name
+    $assessmentRecords = $conn->query("SELECT a.assessment_id, a.user_id, a.student_name, a.student_age,
+        a.assessment_date, a.responses_json, a.submitted_at, a.status, a.is_high_risk, a.risk_flags,
+        a.counselor_action_status, a.counselor_notes, a.consent_given, u.name AS current_student_name
         FROM intake_assessments AS a JOIN users AS u ON a.user_id = u.user_id
         WHERE $assessmentWhere ORDER BY a.is_high_risk DESC, a.submitted_at DESC");
     if ($assessmentRecords === false) {
@@ -489,7 +489,9 @@
                 die('Unable to update the safety alert.');
             }
             $markReadStatement->close();
-            $detailStatement = $conn->prepare("SELECT a.*, u.name AS current_student_name, u.age AS current_student_age
+            $detailStatement = $conn->prepare("SELECT a.assessment_id, a.user_id, a.student_name, a.student_age, a.assessment_date, a.responses_json,
+                a.submitted_at, a.status, a.is_high_risk, a.risk_flags, a.counselor_action_status, a.counselor_notes,
+                a.consent_given, u.name AS current_student_name, u.age AS current_student_age
                 FROM intake_assessments AS a INNER JOIN users AS u ON u.user_id = a.user_id
                 WHERE a.assessment_id = ? AND a.status = 'submitted' LIMIT 1");
             if ($detailStatement === false) {
@@ -711,7 +713,7 @@
         <?php if ($isCounsellor && $unreadSafetyCount > 0): ?>
             <section class="safety-alert-banner report-safety-alert" role="alert" aria-labelledby="report-safety-title">
                 <div class="safety-alert-heading"><span class="safety-alert-bell" aria-hidden="true">!</span>
-                    <div><h2 id="report-safety-title">High-Priority / Alarming Assessments <span><?= $unreadSafetyCount ?> unread</span></h2><p>Review the student's stated baseline, flagged responses, and submission time.</p></div>
+                    <div><h2 id="report-safety-title">High-Priority / Alarming Assessments <span><?= $unreadSafetyCount ?> unread</span></h2><p>Review the student's flagged checklist responses and submission time.</p></div>
                 </div>
                 <ul class="safety-alert-list">
                     <?php while ($safetyAlert = $unreadSafetyAlerts->fetch_assoc()): ?>
@@ -755,18 +757,30 @@
             <div class="assessment-record-grid">
                 <p class="assessment-record-empty" data-assessment-empty <?= $visibleAssessmentCount > 0 ? 'hidden' : '' ?>>No submitted assessments match these filters.</p>
                 <?php while ($record = $assessmentRecords->fetch_assoc()): ?>
-                    <?php $recordIsHighRisk = !empty($record['is_high_risk']); ?>
+                    <?php
+                    $recordIsHighRisk = !empty($record['is_high_risk']);
+                    $recordAssessmentDate = trim((string) ($record['assessment_date'] ?? ''));
+                    if ($recordAssessmentDate === '' && !empty($record['submitted_at'])) {
+                        $recordAssessmentDate = date('Y-m-d', strtotime((string) $record['submitted_at']));
+                    }
+                    $recordAssessmentDate = $recordAssessmentDate !== '' ? $recordAssessmentDate : 'N/A';
+                    $recordSubmittedAt = trim((string) ($record['submitted_at'] ?? '')) ?: 'N/A';
+                    $recordRiskFlags = trim((string) ($record['risk_flags'] ?? ''));
+                    $recordActionStatus = trim((string) ($record['counselor_action_status'] ?? '')) ?: 'Pending Review';
+                    $recordCounselorNotes = trim((string) ($record['counselor_notes'] ?? ''));
+                    ?>
                     <article class="assessment-record-card <?= $recordIsHighRisk ? 'is-high-risk' : '' ?>" data-high-risk="<?= $recordIsHighRisk ? 'true' : 'false' ?>" <?= $tabFilter === 'high_risk' && !$recordIsHighRisk ? 'hidden' : '' ?>>
                         <div class="assessment-record-card-top">
-                            <h3><?= htmlspecialchars($record['current_student_name'], ENT_QUOTES, 'UTF-8') ?></h3>
-                            <?php if ($recordIsHighRisk): ?><span class="risk-status-pill">HIGH PRIORITY</span><?php else: ?><span class="standard-status-pill">Standard</span><?php endif; ?>
+                            <h3><?= htmlspecialchars((string) ($record['current_student_name'] ?? $record['student_name'] ?? 'N/A'), ENT_QUOTES, 'UTF-8') ?></h3>
+                            <span class="<?= $recordIsHighRisk ? 'risk-status-pill' : 'standard-status-pill' ?>"><?= $recordIsHighRisk ? 'High Risk' : 'Standard' ?></span>
                         </div>
-                        <p><strong>Baseline stress/mood:</strong> <?= $record['baseline_score'] === null ? 'Not rated' : (int) $record['baseline_score'] . '/10' ?></p>
-                        <p><strong>Course &amp; Year:</strong> <?= (trim((string) $record['course_year']) !== '' ? htmlspecialchars($record['course_year'], ENT_QUOTES, 'UTF-8') : 'Not collected') ?></p>
-                        <p><strong>Submitted:</strong> <?= htmlspecialchars((string) $record['submitted_at'], ENT_QUOTES, 'UTF-8') ?></p>
-                        <p><strong>Follow-up:</strong> <?= htmlspecialchars((string) $record['counselor_action_status'], ENT_QUOTES, 'UTF-8') ?></p>
-                        <?php if (!empty($record['risk_flags'])): ?><p class="assessment-risk-flags"><strong>Risk indicators:</strong> <?= htmlspecialchars($record['risk_flags'], ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
-                        <?php if ($isCounsellor): ?><a class="assessment-open-record" href="reports.php?assessment_id=<?= (int) $record['assessment_id'] ?>#assessment-detail">View Full Assessment &amp; Respond</a><?php endif; ?>
+                        <p><strong>Age:</strong> <?= htmlspecialchars((string) ($record['student_age'] ?? 'N/A'), ENT_QUOTES, 'UTF-8') ?></p>
+                        <p><strong>Date:</strong> <?= htmlspecialchars($recordAssessmentDate, ENT_QUOTES, 'UTF-8') ?></p>
+                        <p><strong>Submitted:</strong> <?= htmlspecialchars($recordSubmittedAt, ENT_QUOTES, 'UTF-8') ?></p>
+                        <p><strong>Risk Flags:</strong> <?= $recordRiskFlags !== '' ? htmlspecialchars($recordRiskFlags, ENT_QUOTES, 'UTF-8') : 'None flagged' ?></p>
+                        <p><strong>Counsellor Action Status:</strong> <?= htmlspecialchars($recordActionStatus, ENT_QUOTES, 'UTF-8') ?></p>
+                        <?php if ($isCounsellor): ?><p><strong>Counsellor Notes:</strong> <?= $recordCounselorNotes !== '' ? nl2br(htmlspecialchars($recordCounselorNotes, ENT_QUOTES, 'UTF-8')) : 'No notes recorded.' ?></p><?php endif; ?>
+                        <?php if ($isCounsellor): ?><a class="assessment-open-record" href="reports.php?assessment_id=<?= (int) $record['assessment_id'] ?>#assessment-detail">View Self-Assessment &amp; Respond</a><?php endif; ?>
                     </article>
                 <?php endwhile; ?>
             </div>
@@ -779,9 +793,15 @@
                 if (!is_array($detailLabels)) {
                     $detailLabels = [];
                 }
-                $detailSectionLabels = is_array($detailLabels['sections'] ?? null) ? $detailLabels['sections'] : [];
-                $detailFieldLabels = is_array($detailLabels['fields'] ?? null) ? $detailLabels['fields'] : [];
                 $detailChecklistLabels = is_array($detailLabels['checklists'] ?? null) ? $detailLabels['checklists'] : [];
+                $detailChecklistTitles = [
+                    'thoughts' => 'Thoughts',
+                    'physical_sensations' => 'Physical Sensations',
+                    'childhood_adolescence' => 'Childhood / Adolescence',
+                    'behaviours' => 'Behaviours',
+                    'feelings' => 'Feelings',
+                    'images' => 'Images'
+                ];
                 $reportAssessmentDate = trim((string) ($assessmentDetail['assessment_date'] ?? ''));
                 if ($reportAssessmentDate === '' && !empty($assessmentDetail['submitted_at'])) {
                     $reportAssessmentDate = date('Y-m-d', strtotime((string) $assessmentDetail['submitted_at']));
@@ -794,52 +814,38 @@
                         <span class="<?= !empty($assessmentDetail['is_high_risk']) ? 'risk-status-pill' : 'standard-status-pill' ?>"><?= !empty($assessmentDetail['is_high_risk']) ? 'HIGH PRIORITY' : 'Standard' ?></span>
                     </div>
                     <div class="assessment-detail-summary">
-                        <p><strong>Age:</strong> <?= htmlspecialchars((string) ($assessmentDetail['current_student_age'] ?? 'N/A'), ENT_QUOTES, 'UTF-8') ?></p>
-                        <p><strong>Course &amp; Year:</strong> <?= (trim((string) ($assessmentDetail['course_year'] ?? '')) !== '' ? htmlspecialchars((string) ($assessmentDetail['course_year'] ?? ''), ENT_QUOTES, 'UTF-8') : 'Not collected') ?></p>
-                        <p><strong>Assessment date:</strong> <?= htmlspecialchars($reportAssessmentDate, ENT_QUOTES, 'UTF-8') ?></p>
-                        <p><strong>Submitted:</strong> <?= htmlspecialchars((string) ($assessmentDetail['submitted_at'] ?? 'N/A'), ENT_QUOTES, 'UTF-8') ?></p>
-                        <p><strong>Baseline stress/mood:</strong> <?= ($assessmentDetail['baseline_score'] ?? null) === null ? 'Not rated' : (int) $assessmentDetail['baseline_score'] . '/10' ?></p>
-                        <p><strong>Presenting concern:</strong> <?= (trim((string) ($assessmentDetail['presenting_concern'] ?? '')) !== '' ? nl2br(htmlspecialchars((string) ($assessmentDetail['presenting_concern'] ?? ''), ENT_QUOTES, 'UTF-8')) : 'Not collected') ?></p>
-                        <p><strong>Preferred appointment:</strong> <?= (trim((string) ($assessmentDetail['preferred_day'] ?? '') . ' ' . (string) ($assessmentDetail['preferred_time_slot'] ?? '')) !== '' ? htmlspecialchars(trim((string) ($assessmentDetail['preferred_day'] ?? '') . ' ' . (string) ($assessmentDetail['preferred_time_slot'] ?? '')), ENT_QUOTES, 'UTF-8') : 'Not requested') ?></p>
+                        <p><strong>Student:</strong> <?= htmlspecialchars((string) ($assessmentDetail['current_student_name'] ?? 'N/A'), ENT_QUOTES, 'UTF-8') ?></p>
+                        <p><strong>Age:</strong> <?= htmlspecialchars((string) ($assessmentDetail['current_student_age'] ?? $assessmentDetail['student_age'] ?? 'N/A'), ENT_QUOTES, 'UTF-8') ?></p>
+                        <p><strong>Date:</strong> <?= htmlspecialchars($reportAssessmentDate, ENT_QUOTES, 'UTF-8') ?></p>
+                        <p><strong>Submitted:</strong> <?= htmlspecialchars(trim((string) ($assessmentDetail['submitted_at'] ?? '')) ?: 'N/A', ENT_QUOTES, 'UTF-8') ?></p>
+                        <p><strong>Risk Status:</strong> <?= !empty($assessmentDetail['is_high_risk']) ? 'High Risk' : 'Standard' ?></p>
+                        <p><strong>Risk Flags:</strong> <?= trim((string) ($assessmentDetail['risk_flags'] ?? '')) !== '' ? htmlspecialchars((string) $assessmentDetail['risk_flags'], ENT_QUOTES, 'UTF-8') : 'None flagged' ?></p>
+                        <p><strong>Counsellor Action Status:</strong> <?= htmlspecialchars(trim((string) ($assessmentDetail['counselor_action_status'] ?? '')) ?: 'Pending Review', ENT_QUOTES, 'UTF-8') ?></p>
                     </div>
-                    <?php if (!empty($assessmentDetail['risk_flags'] ?? null)): ?><div class="assessment-risk-callout"><strong>Highlighted safety indicators:</strong> <?= htmlspecialchars((string) ($assessmentDetail['risk_flags'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
-                    <?php foreach ($assessmentDetailResponses as $sectionKey => $sectionValues): ?>
-                        <?php if ($sectionKey === '_labels' || $sectionKey === '_consent_given' || $sectionKey === 'checklists' || !is_array($sectionValues)) { continue; } ?>
-                        <section class="assessment-answer-section">
-                            <h3><?= htmlspecialchars($detailSectionLabels[$sectionKey] ?? ucfirst(str_replace('_', ' ', $sectionKey)), ENT_QUOTES, 'UTF-8') ?></h3>
-                            <?php $sectionFieldLabels = is_array($detailFieldLabels[$sectionKey] ?? null) ? $detailFieldLabels[$sectionKey] : []; ?>
-                            <dl>
-                                <?php foreach ($sectionValues as $fieldKey => $fieldValue): ?>
-                                    <?php $displayValue = is_array($fieldValue)
-                                        ? trim((string) ($fieldValue['answer'] ?? '') . (!empty($fieldValue['details']) ? ' — ' . $fieldValue['details'] : ''))
-                                        : trim((string) $fieldValue); ?>
-                                    <div>                                                                        <dt><?= htmlspecialchars($sectionFieldLabels[$fieldKey] ?? ucfirst(str_replace('_', ' ', $fieldKey)), ENT_QUOTES, 'UTF-8') ?></dt><dd><?= $displayValue !== '' ? nl2br(htmlspecialchars($displayValue, ENT_QUOTES, 'UTF-8')) : '—' ?></dd></div>
-                                <?php endforeach; ?>
-                            </dl>
-                        </section>
-                    <?php endforeach; ?>
-                    <?php if (isset($assessmentDetailResponses['checklists']) && is_array($assessmentDetailResponses['checklists'])): ?>
-                        <section class="assessment-answer-section">
-                            <h3>Self-Assessment Checklists</h3>
-                            <div class="assessment-checklist-records">
-                                <?php foreach ($assessmentDetailResponses['checklists'] as $checklistKey => $checklistValue): ?>
-                                    <?php
-                                    $checklistValue = is_array($checklistValue) ? $checklistValue : [];
-                                    $selectedItems = is_array($checklistValue['selected'] ?? null) ? $checklistValue['selected'] : [];
-                                    $otherValue = trim((string) ($checklistValue['other'] ?? ''));
-                                    $selectedDisplay = implode(', ', array_map('strval', $selectedItems));
-                                    if ($otherValue !== '') {
-                                        $selectedDisplay .= ($selectedDisplay !== '' ? ', ' : '') . 'Others: ' . $otherValue;
-                                    }
-                                    ?>
-                                    <div><strong><?= htmlspecialchars($detailChecklistLabels[$checklistKey] ?? ucfirst(str_replace('_', ' ', $checklistKey)), ENT_QUOTES, 'UTF-8') ?></strong><p><?= $selectedDisplay !== '' ? nl2br(htmlspecialchars($selectedDisplay, ENT_QUOTES, 'UTF-8')) : 'No items selected.' ?></p></div>
-                                <?php endforeach; ?>
-                            </div>
-                        </section>
-                    <?php endif; ?>
+                    <section class="assessment-answer-section">
+                        <h3>Self-Assessment Checklists</h3>
+                        <div class="assessment-checklist-records">
+                            <?php foreach ($detailChecklistTitles as $checklistKey => $checklistTitle): ?>
+                                <?php
+                                $checklistValue = $assessmentDetailResponses['checklists'][$checklistKey] ?? [];
+                                $checklistValue = is_array($checklistValue) ? $checklistValue : [];
+                                $selectedItems = is_array($checklistValue['selected'] ?? null) ? $checklistValue['selected'] : [];
+                                $selectedItems = array_values(array_filter($selectedItems, 'is_scalar'));
+                                $selectedDisplay = implode(', ', array_map('strval', $selectedItems));
+                                $otherValue = is_scalar($checklistValue['other'] ?? null) ? trim((string) ($checklistValue['other'] ?? '')) : '';
+                                if ($otherValue !== '') {
+                                    $selectedDisplay .= ($selectedDisplay !== '' ? ', ' : '') . 'Other: ' . $otherValue;
+                                }
+                                ?>
+                                <div><strong><?= htmlspecialchars($detailChecklistLabels[$checklistKey] ?? $checklistTitle, ENT_QUOTES, 'UTF-8') ?></strong><p><?= $selectedDisplay !== '' ? nl2br(htmlspecialchars($selectedDisplay, ENT_QUOTES, 'UTF-8')) : 'No items selected.' ?></p></div>
+                            <?php endforeach; ?>
+                        </div>
+                    </section>
                     <section class="counselor-follow-up-panel">
                         <h3>Follow-Up Support Actions</h3>
                         <p>Private counsellor support notes and action plan. These notes are visible to Guidance Counsellors only.</p>
+                        <p><strong>Current Action Status:</strong> <?= htmlspecialchars(trim((string) ($assessmentDetail['counselor_action_status'] ?? '')) ?: 'Pending Review', ENT_QUOTES, 'UTF-8') ?></p>
+                        <p><strong>Current Counsellor Notes:</strong> <?= trim((string) ($assessmentDetail['counselor_notes'] ?? '')) !== '' ? nl2br(htmlspecialchars((string) $assessmentDetail['counselor_notes'], ENT_QUOTES, 'UTF-8')) : 'No notes recorded.' ?></p>
                         <form method="post" action="reports.php?assessment_id=<?= (int) $assessmentDetail['assessment_id'] ?>#assessment-detail">
                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($assessmentCsrfToken, ENT_QUOTES, 'UTF-8') ?>">
                             <input type="hidden" name="assessment_id" value="<?= (int) $assessmentDetail['assessment_id'] ?>">
@@ -944,7 +950,7 @@ $startingrecord = ($page - 1) * $limit;
       <p class="p">Date: <?= $row['incidentdate'] ?></p>
     </div>
       <?php if ($isTeacher || $isCounsellor): ?><a class="chatreport" href="#" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a><?php else: ?><a class="chatreport" name="edit" href="report-chat.php?user_id=<?= (int)$row['user_id'] ?>">Chat</a><?php endif; ?>
-      <?php if ($isCounsellor): ?><a class="view-intake-link" href="students.php?intake_user_id=<?= (int) $row['user_id'] ?>#student-intake">View Intake Interview</a><?php endif; ?>
+      <?php if ($isCounsellor): ?><a class="view-intake-link" href="students.php?intake_user_id=<?= (int) $row['user_id'] ?>#student-intake">View Self-Assessment</a><?php endif; ?>
         <div class="pages">
         <?php $count_sql = "SELECT COUNT(*) AS total FROM reports INNER JOIN users ON users.user_id = reports.user_id WHERE users.name LIKE '%$search1%'";
               $count_result = $conn-> query($count_sql);
@@ -977,7 +983,7 @@ $startingrecord = ($page - 1) * $limit;
       <p class="p">Date: <?= $row['incidentdate'] ?></p>
            </div>
            <?php if ($isTeacher || $isCounsellor): ?><a class="chatreport" href="#" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a><?php else: ?><a class="chatreport" name="edit" href="report-chat.php?user_id=<?= (int)$row['user_id'] ?>">Chat</a><?php endif; ?>
-           <?php if ($isCounsellor): ?><a class="view-intake-link" href="students.php?intake_user_id=<?= (int) $row['user_id'] ?>#student-intake">View Intake Interview</a><?php endif; ?>
+           <?php if ($isCounsellor): ?><a class="view-intake-link" href="students.php?intake_user_id=<?= (int) $row['user_id'] ?>#student-intake">View Self-Assessment</a><?php endif; ?>
         <div class="pages">
         <?php $count_sql = "SELECT COUNT(*) AS total FROM reports";
               $count_result = $conn-> query($count_sql);
