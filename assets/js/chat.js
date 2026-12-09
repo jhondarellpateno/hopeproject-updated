@@ -62,5 +62,5 @@
   });
 
   refreshMessages();
-  window.setInterval(refreshMessages, 2500);
+  window.setInterval(refreshMessages, 1000);
 })();

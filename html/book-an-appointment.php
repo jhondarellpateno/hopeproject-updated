@@ -46,7 +46,7 @@ if ($columnResult === false) {
 }
 $appointmentColumns = [];
 while ($column = $columnResult->fetch_assoc()) {
-    $appointmentColumns[$column['Field']] = true;
+    $appointmentColumns[$column['Field']] = strtolower((string) $column['Type']);
 }
 $columnResult->free();
 $requiredAppointmentColumns = [
@@ -68,6 +68,10 @@ foreach ($requiredAppointmentColumns as $columnName => $definition) {
     if (!isset($appointmentColumns[$columnName]) && !$conn->query("ALTER TABLE appointments ADD COLUMN `$columnName` $definition")) {
         die('Unable to update the appointment schema.');
     }
+}
+if (isset($appointmentColumns['approval_status']) && strpos($appointmentColumns['approval_status'], 'enum(') === 0
+    && !$conn->query("ALTER TABLE appointments MODIFY approval_status VARCHAR(50) NOT NULL DEFAULT 'Pending'")) {
+    die('Unable to allow cancelled appointment status.');
 }
 
 $profileQuery = $conn->prepare('SELECT name, profilepic FROM users WHERE user_id = ? LIMIT 1');
@@ -136,7 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && is_string($postedAction) && in_arra
             $bookingError = 'Choose a valid appointment to cancel.';
         } else {
             $cancelStatement = $conn->prepare("UPDATE appointments
-                SET status = 'Cancelled', approval_status = 'Declined'
+                SET status = 'Cancelled', approval_status = 'Cancelled'
                 WHERE appointment_id = ? AND COALESCE(student_id, user_id) = ?
                 AND status = 'Pending' AND approval_status = 'Pending'");
             if ($cancelStatement === false) {
@@ -241,6 +245,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && is_string($postedAction) && in_arra
                 'Requested an appointment with ' . $bookingValues['counselor_name'] . ' for ' . $bookingValues['date'] . ' ' . $timeSlots[$bookingValues['time']] . ' (appointment #' . $appointmentId . ').'
             );
             $_SESSION['appointment_booking_message'] = 'Your appointment request with ' . $bookingValues['counselor_name'] . ' was submitted and is pending review.';
+            $_SESSION['appointment_booking_animation'] = true;
             header('Location: book-an-appointment.php');
             exit();
         }
@@ -248,7 +253,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && is_string($postedAction) && in_arra
 }
 
 $bookingMessage = (string) ($_SESSION['appointment_booking_message'] ?? '');
-unset($_SESSION['appointment_booking_message']);
+$bookingSuccessAnimation = !empty($_SESSION['appointment_booking_animation']);
+unset($_SESSION['appointment_booking_message'], $_SESSION['appointment_booking_animation']);
 
 $counselorStatement = $conn->prepare("SELECT user_id, name, age, sex, profilepic
     FROM users
@@ -386,7 +392,7 @@ $scheduledAppointments = $appointmentsStatement->get_result();
             </div>
         </header>
         <?php if ($bookingMessage !== ''): ?>
-            <div class="booking-feedback booking-feedback-success" role="status"><?= $escape($bookingMessage) ?></div>
+            <div class="booking-feedback booking-feedback-success<?= $bookingSuccessAnimation ? ' booking-success-animated' : '' ?>" role="status"><?php if ($bookingSuccessAnimation): ?><svg class="booking-success-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><?php endif; ?><?= $escape($bookingMessage) ?></div>
         <?php endif; ?>
         <?php if ($bookingError !== ''): ?>
             <div class="booking-feedback booking-feedback-error" role="alert"><?= $escape($bookingError) ?></div>

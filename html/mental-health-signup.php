@@ -17,31 +17,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $formValues[$field] = trim($_POST[$field] ?? '');
     }
 
-    $name = $formValues['name'];
-    $email = $formValues['email'];
+    $name = trim(preg_replace('/\s+/', ' ', $_POST['name'] ?? ''));
+    $email = strtolower(trim($_POST['email'] ?? ''));
+    $formValues['name'] = $name;
+    $formValues['email'] = $email;
     $address = $formValues['address'];
-    $age = filter_var($formValues['age'], FILTER_VALIDATE_INT);
+    $age = false;
     $sex = $formValues['sex'];
     $contactNo = $formValues['contactno'];
     $dobInput = $formValues['dob'];
-    $birthDate = DateTime::createFromFormat('!m/d/Y', $dobInput);
+    $birthDate = DateTime::createFromFormat('!Y-m-d', $dobInput);
     $dateErrors = DateTime::getLastErrors();
     $validBirthDate = $birthDate
         && ($dateErrors === false || ($dateErrors['warning_count'] === 0 && $dateErrors['error_count'] === 0))
-        && $birthDate->format('m/d/Y') === $dobInput;
+        && $birthDate->format('Y-m-d') === $dobInput
+        && $birthDate <= new DateTime('today');
+    if ($validBirthDate) {
+        $age = date_diff($birthDate, date_create('today'))->y;
+        $formValues['age'] = (string) $age;
+    }
 
-    if ($name === '' || $email === '' || $address === '' || $formValues['age'] === '' || $sex === '' || $contactNo === '' || $dobInput === '' || ($_POST['password'] ?? '') === '') {
+    if ($name === '' || $email === '' || $address === '' || $sex === '' || $contactNo === '' || $dobInput === '' || ($_POST['password'] ?? '') === '') {
         $error = 'Please complete all required fields.';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'Please enter a valid email address.';
-    } elseif ($age === false || $age < 1 || $age > 120) {
-        $error = 'Please enter a valid age.';
     } elseif (!in_array($sex, ['Male', 'Female', 'Other'], true)) {
         $error = 'Please select a valid sex.';
     } elseif (!$validBirthDate) {
-        $error = 'Please enter a valid date of birth in mm/dd/yyyy format.';
+        $error = 'Please enter a valid date of birth.';
+    }
+    if ($error === '' && ($age < 1 || $age > 120)) {
+        $error = 'Please enter a valid date of birth.';
     }
 
+    if ($error === '') {
+        $emailCheck = $conn->prepare('SELECT user_id FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1');
+        if ($emailCheck === false) { die('Unable to check the email address.'); }
+        $emailCheck->bind_param('s', $email);
+        if (!$emailCheck->execute()) { die('Unable to check the email address.'); }
+        $emailExists = $emailCheck->get_result()->num_rows > 0;
+        $emailCheck->close();
+        if ($emailExists) {
+            $error = 'This email address is already registered.';
+        } else {
+            $nameCheck = $conn->prepare('SELECT user_id FROM users WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1');
+            if ($nameCheck === false) { die('Unable to check the account name.'); }
+            $nameCheck->bind_param('s', $name);
+            if (!$nameCheck->execute()) { die('Unable to check the account name.'); }
+            $nameExists = $nameCheck->get_result()->num_rows > 0;
+            $nameCheck->close();
+            if ($nameExists) { $error = 'An account with this name already exists.'; }
+        }
+    }
     $profilePicture = '';
     $uploadError = $_FILES['profilepic']['error'] ?? UPLOAD_ERR_NO_FILE;
     if ($error === '' && $uploadError !== UPLOAD_ERR_NO_FILE) {
@@ -168,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
                         <div class="signup-field">
                             <label for="age">Age</label>
-                            <input id="age" name="age" type="number" min="1" max="120" value="<?= htmlspecialchars($formValues['age'], ENT_QUOTES, 'UTF-8') ?>" required>
+                            <input id="age" name="age" type="number" min="0" max="120" value="<?= htmlspecialchars($formValues['age'], ENT_QUOTES, 'UTF-8') ?>" readonly aria-live="polite">
                         </div>
                         <div class="signup-field">
                             <label for="sex">Sex</label>
@@ -185,7 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
                         <div class="signup-field">
                             <label for="dob">Date of Birth</label>
-                            <input id="dob" name="dob" type="text" inputmode="numeric" placeholder="mm/dd/yyyy" value="<?= htmlspecialchars($formValues['dob'], ENT_QUOTES, 'UTF-8') ?>" required>
+                            <input id="dob" name="dob" type="date" max="<?= date('Y-m-d') ?>" value="<?= htmlspecialchars($formValues['dob'], ENT_QUOTES, 'UTF-8') ?>" required>
                         </div>
                         <div class="signup-field signup-field-full">
                             <label for="profilepic">Profile Photo (Optional)</label>
@@ -199,5 +226,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </section>
         </div>
     </main>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const dob = document.getElementById('dob');
+    const age = document.getElementById('age');
+    if (!dob || !age) return;
+    function updateAge() {
+        if (!dob.value) { age.value = ''; return; }
+        const birthDate = new Date(dob.value + 'T00:00:00');
+        const today = new Date();
+        let years = today.getFullYear() - birthDate.getFullYear();
+        const beforeBirthday = today.getMonth() < birthDate.getMonth() || (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate());
+        if (beforeBirthday) years--;
+        age.value = years >= 0 ? years : '';
+    }
+    dob.addEventListener('change', updateAge);
+    updateAge();
+});
+</script>
 </body>
 </html>

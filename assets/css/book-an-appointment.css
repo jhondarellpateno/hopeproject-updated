@@ -3335,7 +3335,12 @@ button.bookanappointment:hover {
   color: #1f4430;
 }
 
-.appointment-status-cancelled,
+.appointment-status-cancelled {
+  border-color: #cbd5e1;
+  background-color: #e2e8f0;
+  color: #475569;
+}
+
 .appointment-status-declined {
   border-color: #e6c6c1;
   background-color: #fff3ef;
@@ -3597,3 +3602,36 @@ body.dashboard-page .sidebar .sidebar-user .user-avatar-sm img {
 }
 .counsellor-avatar-placeholder { display: grid; place-items: center; }
 
+.booking-success-animated {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: booking-success-enter 420ms ease-out both;
+}
+
+.booking-success-icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: booking-success-check 520ms 120ms ease-out forwards;
+}
+
+@keyframes booking-success-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes booking-success-check {
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .booking-success-animated,
+  .booking-success-icon {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

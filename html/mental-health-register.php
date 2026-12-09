@@ -26,7 +26,7 @@
         <?php include "mental-health-db.php"; ?>
         <div class="auth-layout auth-register-layout">
         <aside class="auth-side-panel">
-            <span class="auth-panel-eyebrow">H.O.P.E. • A SUPPORTIVE COMMUNITY</span>
+            <span class="auth-panel-eyebrow">H.O.P.E. &bull; A SUPPORTIVE COMMUNITY</span>
             <h2>Holistic Online Psychological &amp; Emotional Support</h2>
             <p>Take a simple first step toward care that meets you with understanding and respect.</p>
             <ul class="auth-benefits">
@@ -46,8 +46,8 @@
             <input id="register-email" type="email" name="email" placeholder="Enter Email" required>
             <label for="register-password">Password</label>
             <input id="register-password" type="password" name="password" placeholder="Enter Password" required>
-            <label for="register-age">Age</label>
-            <input id="register-age" type="text" name="age" placeholder="Enter Age" required>
+            <label for="age">Age</label>
+            <input id="age" type="number" name="age" min="0" max="120" readonly aria-live="polite">
             <label for="register-sex">Sex</label>
             <select id="register-sex" name="sex" class="sex" required>
                 <option value="Male">Male</option>
@@ -57,8 +57,8 @@
             <input id="register-address" type="text" name="address" placeholder="Enter Address" required>
             <label for="register-contact">Contact No.</label>
             <input id="register-contact" type="text" name="contactno" placeholder="Enter Contact No." required>
-            <label for="register-dob">Date of Birth</label>
-            <input id="register-dob" type="text" name="dob" placeholder="yyyy/mm/dd" required>
+            <label for="dob">Date of Birth</label>
+            <input id="dob" type="date" name="dob" max="<?= date('Y-m-d') ?>" required>
             <label for="register-profile">Profile photo</label>
             <input id="register-profile" type="file" name="profilepic" class="profilepic">
             <button type="submit" name="registerbutton" class="registerbutton">Register</button>
@@ -68,5 +68,23 @@
         </div>
     </div>
     <script src="../assets/js/animations.js" defer></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const dob = document.getElementById('dob');
+    const age = document.getElementById('age');
+    if (!dob || !age) return;
+    function updateAge() {
+        if (!dob.value) { age.value = ''; return; }
+        const birthDate = new Date(dob.value + 'T00:00:00');
+        const today = new Date();
+        let years = today.getFullYear() - birthDate.getFullYear();
+        const beforeBirthday = today.getMonth() < birthDate.getMonth() || (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate());
+        if (beforeBirthday) years--;
+        age.value = years >= 0 ? years : '';
+    }
+    dob.addEventListener('change', updateAge);
+    updateAge();
+});
+</script>
 </body>
     </html>

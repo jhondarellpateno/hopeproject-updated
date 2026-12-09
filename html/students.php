@@ -83,7 +83,7 @@ if ($isCounsellor) {
                 }
                 $selectedIntakeRecord = $intakeQuery->get_result()->fetch_assoc();
                 $intakeQuery->close();
-                $selectedIntakeResponses = $selectedIntakeRecord ? json_decode($selectedIntakeRecord['responses_json'], true) : [];
+                $selectedIntakeResponses = $selectedIntakeRecord ? (json_decode((string) ($selectedIntakeRecord['responses_json'] ?? '{}'), true) ?: []) : [];
                 if (!is_array($selectedIntakeResponses)) {
                     $selectedIntakeResponses = [];
                 }
@@ -267,16 +267,28 @@ $escapeIntake = static function ($value) {
                 <?php elseif (!$selectedIntakeRecord): ?>
                     <p class="intake-review-empty">No Intake Interview Questionnaire has been submitted by this student yet.</p>
                 <?php else: ?>
+                    <?php
+                    $intakeDate = trim((string) ($selectedIntakeRecord['assessment_date'] ?? ''));
+                    if ($intakeDate === '' && !empty($selectedIntakeRecord['submitted_at'])) {
+                        $intakeDate = date('Y-m-d', strtotime((string) $selectedIntakeRecord['submitted_at']));
+                    }
+                    $intakeDate = $intakeDate !== '' ? $intakeDate : 'N/A';
+                    $preferredAppointment = trim((string) ($selectedIntakeRecord['preferred_day'] ?? '') . ' ' . (string) ($selectedIntakeRecord['preferred_time_slot'] ?? ''));
+                    $preferredAppointment = $preferredAppointment !== '' ? $preferredAppointment : 'N/A';
+                    ?>
                     <div class="intake-review-summary">
-                        <div><strong>Student</strong><span><?= $escapeIntake($selectedIntakeRecord['student_name'] ?: $selectedIntakeStudent['name']) ?></span></div>
-                        <div><strong>Age</strong><span><?= $escapeIntake($selectedIntakeRecord['student_age'] ?: $selectedIntakeStudent['age']) ?></span></div>
-                        <div><strong>Course &amp; Year</strong><span><?= $escapeIntake($selectedIntakeRecord['course_year']) ?></span></div>
-                        <div><strong>Date</strong><span><?= $escapeIntake($selectedIntakeRecord['interview_date']) ?></span></div>
-                        <div><strong>Appointment preference</strong><span><?= $escapeIntake($selectedIntakeRecord['preferred_day']) ?>, <?= $escapeIntake($selectedIntakeRecord['preferred_time_slot']) ?></span></div>
-                        <div><strong>Submitted</strong><span><?= $escapeIntake($selectedIntakeRecord['submitted_at']) ?></span></div>
+                        <div><strong>Student</strong><span><?= $escapeIntake(($selectedIntakeRecord['student_name'] ?? '') ?: ($selectedIntakeStudent['name'] ?? 'N/A')) ?></span></div>
+                        <div><strong>Age</strong><span><?= $escapeIntake(($selectedIntakeRecord['student_age'] ?? '') ?: ($selectedIntakeStudent['age'] ?? 'N/A')) ?></span></div>
+                        <div><strong>Course &amp; Year</strong><span><?= $escapeIntake($selectedIntakeRecord['course_year'] ?? 'N/A') ?></span></div>
+                        <div><strong>Date</strong><span><?= $escapeIntake($intakeDate) ?></span></div>
+                        <div><strong>Appointment preference</strong><span><?= $escapeIntake($preferredAppointment) ?></span></div>
+                        <div><strong>Submitted</strong><span><?= $escapeIntake($selectedIntakeRecord['submitted_at'] ?? 'N/A') ?></span></div>
                     </div>
                     <?php
                     $intakeLabels = $selectedIntakeResponses['_labels'] ?? [];
+                    if (!is_array($intakeLabels)) {
+                        $intakeLabels = [];
+                    }
                     $intakeSectionTitles = [
                         'personal_psychosocial' => '1. Personal / Psycho-Social',
                         'mental_intellectual' => '2. Mental / Intellectual',

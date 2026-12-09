@@ -26,6 +26,10 @@
     $isTeacher = ($roleKey === 'teacher');
     $isCounsellor = in_array($roleKey, ['guidancecounsellor','guidancecounselor'], true);
     $isManager = in_array($roleKey, ['manager', 'admin', 'superadmin'], true);
+    if ($isManager && isset($_GET['open_chat']) && (int)$_GET['open_chat'] > 0) {
+        header('Location: report-chat.php?user_id=' . (int)$_GET['open_chat']);
+        exit();
+    }
     $user_id2 = (int)$_SESSION['user_id'];
 
     $profile = "SELECT name, profilepic, user_type FROM users WHERE user_id='$user_id2'";
@@ -50,13 +54,36 @@
         $pending_count = $pending_q ? (int)(mysqli_fetch_assoc($pending_q)['cnt'] ?? 0) : 0;
     }
     $manager_name = $sidebar_name;
+    function appointmentStudentAvatar(array $row): array {
+        $picture = $row['profilepic'] ?? '';
+        if (is_string($picture) && $picture !== '' && function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mime = $finfo ? finfo_buffer($finfo, $picture) : false;
+            if ($finfo) { finfo_close($finfo); }
+            if (is_string($mime) && strpos($mime, 'image/') === 0) {
+                return ['src' => 'data:' . $mime . ';base64,' . base64_encode($picture), 'initials' => ''];
+            }
+        }
+        $name = trim((string) ($row['name'] ?? ''));
+        $words = preg_split('/\s+/', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $initials = strtoupper(substr($words[0] ?? 'S', 0, 1) . (count($words) > 1 ? substr(end($words), 0, 1) : ''));
+        return ['src' => '', 'initials' => $initials];
+    }
     $appointmentStatusColumn = $conn->query("SHOW COLUMNS FROM appointments LIKE 'approval_status'");
     if ($appointmentStatusColumn === false) {
         die('Unable to inspect appointment approval status.');
     }
-    if ($appointmentStatusColumn->num_rows === 0 && !$conn->query("ALTER TABLE appointments ADD COLUMN approval_status ENUM('Pending', 'Approved', 'Declined') NOT NULL DEFAULT 'Pending'")) {
+if ($appointmentStatusColumn->num_rows === 0) {
+    if (!$conn->query("ALTER TABLE appointments ADD COLUMN approval_status VARCHAR(50) NOT NULL DEFAULT 'Pending'")) {
         die('Unable to initialize appointment approval status.');
     }
+} else {
+    $appointmentStatusDefinition = $appointmentStatusColumn->fetch_assoc();
+    if (isset($appointmentStatusDefinition['Type']) && stripos((string) $appointmentStatusDefinition['Type'], 'enum(') === 0
+        && !$conn->query("ALTER TABLE appointments MODIFY approval_status VARCHAR(50) NOT NULL DEFAULT 'Pending'")) {
+        die('Unable to allow cancelled appointment status.');
+    }
+}
     if ($isCounsellor && empty($_SESSION['appointment_approval_csrf'])) {
         $_SESSION['appointment_approval_csrf'] = bin2hex(random_bytes(32));
     }
@@ -67,12 +94,7 @@
             $_SESSION['appointment_delete_csrf'] = bin2hex(random_bytes(32));
         }
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_appointment'])) {
-            $token = $_POST['csrf_token'] ?? '';
             $appointmentId = filter_var($_POST['appointment_id'] ?? null, FILTER_VALIDATE_INT);
-            if (!is_string($token) || !hash_equals($_SESSION['appointment_delete_csrf'], $token)) {
-                http_response_code(403);
-                exit('Invalid request token.');
-            }
             if ($appointmentId === false || $appointmentId < 1) {
                 http_response_code(400);
                 exit('Invalid appointment identifier.');
@@ -85,34 +107,25 @@
             if (!$deleteStatement->execute()) {
                 die('Unable to delete the selected appointment.');
             }
-            if ($deleteStatement->affected_rows !== 1) {
-                http_response_code(404);
-                exit('The selected appointment could not be found.');
-            }
             $deleteStatement->close();
             logActivity($conn, $user_id2, $sidebar_name, $sidebar_role, 'Appointment Deleted', 'Deleted appointment #' . $appointmentId . '.');
-            $_SESSION['appointment_management_message'] = 'Appointment deleted.';
-            header('Location: appointments.php');
+            header('Location: appointments.php?done=1&status=deleted');
             exit();
         }
     }
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['appointment_decision'])) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['approve_appointment']) || isset($_POST['decline_appointment']))) {
         if (!$isCounsellor) {
             http_response_code(403);
             exit('Only Guidance Counsellors can manage appointment approvals.');
         }
-        $token = $_POST['csrf_token'] ?? '';
         $appointmentId = filter_var($_POST['appointment_id'] ?? null, FILTER_VALIDATE_INT);
-        $decision = (string) ($_POST['appointment_decision'] ?? '');
-        if (!is_string($token) || !hash_equals($_SESSION['appointment_approval_csrf'], $token)) {
-            http_response_code(403);
-            exit('Invalid request token.');
-        }
-        if ($appointmentId === false || $appointmentId < 1 || !in_array($decision, ['Approved', 'Declined'], true)) {
+        $decision = isset($_POST['approve_appointment']) ? 'Approved' : 'Declined';
+        $statusParam = isset($_POST['approve_appointment']) ? 'approved' : 'declined';
+        if ($appointmentId === false || $appointmentId < 1) {
             http_response_code(400);
             exit('Invalid appointment decision.');
         }
-        $approvalStatement = $conn->prepare("UPDATE appointments SET approval_status = ? WHERE appointment_id = ? AND approval_status = 'Pending'");
+        $approvalStatement = $conn->prepare("UPDATE appointments SET approval_status = ? WHERE appointment_id = ?");
         if ($approvalStatement === false) {
             die('Unable to prepare the appointment decision.');
         }
@@ -120,16 +133,11 @@
         if (!$approvalStatement->execute()) {
             die('Unable to update the appointment decision.');
         }
-        if ($approvalStatement->affected_rows !== 1) {
-            $approvalStatement->close();
-            http_response_code(409);
-            exit('This appointment is no longer pending approval.');
-        }
         $approvalStatement->close();
         require_once __DIR__ . '/activity-log-schema.php';
+        ensureActivityLogsTable($conn);
         logActivity($conn, $user_id2, $sidebar_name, $sidebar_role, 'Appointment ' . $decision, $decision . ' appointment #' . $appointmentId . '.');
-        $_SESSION['appointment_management_message'] = 'Appointment ' . strtolower($decision) . '.';
-        header('Location: appointments.php');
+        header('Location: appointments.php?done=1&status=' . $statusParam);
         exit();
     }
     $appointmentManagementMessage = $_SESSION['appointment_management_message'] ?? '';
@@ -261,6 +269,17 @@
                 <p class="header-subtitle">Review scheduled appointments and connect with students.</p>
             </div>
         </header>
+        <?php
+        $statusMessages = [
+            'approved' => 'Appointment approved.',
+            'declined' => 'Appointment declined.',
+            'deleted'  => 'Appointment deleted.',
+        ];
+        $statusKey = strtolower((string) ($_GET['status'] ?? ''));
+        if (isset($statusMessages[$statusKey])) {
+            $appointmentManagementMessage = $statusMessages[$statusKey];
+        }
+        ?>
         <?php if ($appointmentManagementMessage !== ''): ?>
             <p class="appointment-management-message" role="status"><?= htmlspecialchars($appointmentManagementMessage, ENT_QUOTES, 'UTF-8') ?></p>
         <?php endif; ?>
@@ -297,23 +316,52 @@ $startingrecord = ($page - 1) * $limit;
     $appointments = $searchappointments->get_result();
     $searchappointments->close();
     while($row = mysqli_fetch_assoc($appointments)){
-        $mime = finfo_buffer(finfo_open(), $row['profilepic'], FILEINFO_MIME_TYPE);
+        $studentAvatar = appointmentStudentAvatar($row);
+        $appointmentDisplayStatus = (strtolower((string) ($row['status'] ?? '')) === 'cancelled' || strtolower((string) ($row['approval_status'] ?? '')) === 'cancelled') ? 'Cancelled' : (string) ($row['approval_status'] ?? 'Pending');
         ?>
-    <div class="appointmentprofile">
-        <td><?php echo '<img width="200px" height="200px" class="profilepic3" src="data: '.$mime.';base64,'.base64_encode($row['profilepic']).'">';?></td>
-        <div class="infocontainer2">
-      <p class="p">Name: <?= htmlspecialchars((string) $row['name'], ENT_QUOTES, 'UTF-8') ?></p>
-      <p class="p">Age: <?= htmlspecialchars((string) $row['age'], ENT_QUOTES, 'UTF-8') ?></p>
-      <p class="p">Sex: <?= htmlspecialchars((string) $row['sex'], ENT_QUOTES, 'UTF-8') ?></p>
-      <p class="p">Concern: <?= htmlspecialchars((string) $row['concern'], ENT_QUOTES, 'UTF-8') ?></p>
-      <div class="reportcontainer3">
-      <p class="p2">Reason: <?= htmlspecialchars((string) $row['reason'], ENT_QUOTES, 'UTF-8') ?></p>
-    </div>
-      <p class="p">Appointment Date: <?= htmlspecialchars((string) $row['appointmentdate'], ENT_QUOTES, 'UTF-8') ?></p>
-      <p class="p">Approval Status: <?= htmlspecialchars($row['approval_status'], ENT_QUOTES, 'UTF-8') ?></p>
-      <p class="p">Date Created: <?= htmlspecialchars((string) $row['date_created'], ENT_QUOTES, 'UTF-8') ?></p>
-    </div>
-      <?php if ($isManager): ?><form method="post" class="appointment-delete-form" onsubmit="return confirm('Delete this appointment?');"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['appointment_delete_csrf'], ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="appointment_id" value="<?= (int) $row['appointment_id'] ?>"><button type="submit" name="delete_appointment" class="appointment-delete-button">Delete Appointment</button></form><?php elseif ($isCounsellor): ?><?php if ($row['approval_status'] === 'Pending'): ?><form method="post" class="appointment-approval-form"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['appointment_approval_csrf'], ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="appointment_id" value="<?= (int) $row['appointment_id'] ?>"><button type="submit" name="appointment_decision" value="Approved" class="appointment-approve-button">Approve</button><button type="submit" name="appointment_decision" value="Declined" class="appointment-decline-button">Decline</button></form><?php endif; ?><a class="chatreport" href="#" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a><?php elseif ($isTeacher): ?><a class="chatreport" href="#" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a><?php else: ?><a class="chatreport" name="edit" href="report-chat.php?user_id=<?= (int)$row['user_id'] ?>">Chat</a><?php endif; ?>
+        <div class="appointmentprofile appointment-card">
+        <div class="appointment-card-header">
+            <div class="appointment-student-avatar">
+                <?php if ($studentAvatar['src'] !== ''): ?>
+                    <img class="profilepic3" src="<?= htmlspecialchars($studentAvatar['src'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) $row['name'], ENT_QUOTES, 'UTF-8') ?>">
+                <?php else: ?>
+                    <span class="appointment-avatar-fallback" aria-label="<?= htmlspecialchars((string) $row['name'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($studentAvatar['initials'], ENT_QUOTES, 'UTF-8') ?></span>
+                <?php endif; ?>
+            </div>
+            <div class="appointment-student-heading">
+                <h2><?= htmlspecialchars((string) $row['name'], ENT_QUOTES, 'UTF-8') ?></h2>
+                <span class="appointment-student-meta"><?= htmlspecialchars((string) $row['age'], ENT_QUOTES, 'UTF-8') ?> years &bull; <?= htmlspecialchars((string) $row['sex'], ENT_QUOTES, 'UTF-8') ?></span>
+            </div>
+            <span class="appointment-status-pill status-<?= strtolower(preg_replace('/[^a-z]+/', '-', (string) $appointmentDisplayStatus)) ?>"><?= htmlspecialchars((string) $appointmentDisplayStatus, ENT_QUOTES, 'UTF-8') ?></span>
+        </div>
+        <div class="appointment-metadata-grid">
+            <div class="appointment-metadata-item"><span>Concern</span><p><?= htmlspecialchars((string) $row['concern'], ENT_QUOTES, 'UTF-8') ?></p></div>
+            <div class="appointment-metadata-item"><span>Appointment Date</span><p><?= htmlspecialchars((string) $row['appointmentdate'], ENT_QUOTES, 'UTF-8') ?></p></div>
+            <div class="appointment-metadata-item"><span>Date Created</span><p><?= htmlspecialchars((string) $row['date_created'], ENT_QUOTES, 'UTF-8') ?></p></div>
+        </div>
+        <div class="appointment-reason-callout"><strong>Reason</strong><p><?= nl2br(htmlspecialchars((string) $row['reason'], ENT_QUOTES, 'UTF-8')) ?></p></div>
+        <div class="appointment-card-actions appointment-actions">
+            <?php if ($isManager): ?>
+                <form method="POST" action="appointments.php" class="appointment-delete-form" onsubmit="return confirm('Delete this appointment? This action cannot be undone.');">
+                    <input type="hidden" name="appointment_id" value="<?= (int) $row['appointment_id'] ?>">
+                    <button type="submit" name="delete_appointment" value="1" class="appointment-delete-button">Delete Appointment</button>
+                </form>
+
+            <?php elseif ($isCounsellor): ?>
+                <?php if ($appointmentDisplayStatus === 'Pending'): ?>
+                    <form method="POST" action="appointments.php" class="appointment-approval-form">
+                        <input type="hidden" name="appointment_id" value="<?= (int) $row['appointment_id'] ?>">
+                        <button type="submit" name="approve_appointment" value="1" class="appointment-approve-button">Approve</button>
+                        <button type="submit" name="decline_appointment" value="1" class="appointment-decline-button">Decline</button>
+                    </form>
+                <?php endif; ?>
+                <a class="chatreport btn-chat" href="appointments.php?open_chat=<?= (int) $row['user_id'] ?>" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a>
+            <?php elseif ($isTeacher): ?>
+                <a class="chatreport btn-chat" href="appointments.php?open_chat=<?= (int) $row['user_id'] ?>" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a>
+            <?php else: ?>
+                <a class="chatreport btn-chat" href="appointments.php?open_chat=<?= (int) $row['user_id'] ?>" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a>
+            <?php endif; ?>
+        </div>
         <div class="pages">
         <?php $countStatement = $conn->prepare('SELECT COUNT(*) AS total FROM appointments INNER JOIN users ON users.user_id = appointments.user_id WHERE users.name LIKE ?');
               if ($countStatement === false) { die('Unable to prepare appointment count.'); }
@@ -339,23 +387,52 @@ $startingrecord = ($page - 1) * $limit;
            $appointments2 = $defaultappointments->get_result();
            $defaultappointments->close();
            while($row = mysqli_fetch_assoc($appointments2)){
-            $mime = finfo_buffer(finfo_open(), $row['profilepic'], FILEINFO_MIME_TYPE);
+            $studentAvatar = appointmentStudentAvatar($row);
+            $appointmentDisplayStatus = (strtolower((string) ($row['status'] ?? '')) === 'cancelled' || strtolower((string) ($row['approval_status'] ?? '')) === 'cancelled') ? 'Cancelled' : (string) ($row['approval_status'] ?? 'Pending');
             ?>
-            <div class="appointmentprofile">
-        <td><?php echo '<img width="200px" height="200px" class="profilepic3" src="data: '.$mime.';base64,'.base64_encode($row['profilepic']).'">';?></td>
-        <div class="infocontainer2">
-        <p class="p">Name: <?= htmlspecialchars((string) $row['name'], ENT_QUOTES, 'UTF-8') ?></p>
-      <p class="p">Age: <?= htmlspecialchars((string) $row['age'], ENT_QUOTES, 'UTF-8') ?></p>
-      <p class="p">Sex: <?= htmlspecialchars((string) $row['sex'], ENT_QUOTES, 'UTF-8') ?></p>
-      <p class="p">Concern: <?= htmlspecialchars((string) $row['concern'], ENT_QUOTES, 'UTF-8') ?></p>
-      <div class="reportcontainer3">
-      <p class="p2">Reason: <?= htmlspecialchars((string) $row['reason'], ENT_QUOTES, 'UTF-8') ?></p>
-    </div>
-      <p class="p">Appointment Date: <?= htmlspecialchars((string) $row['appointmentdate'], ENT_QUOTES, 'UTF-8') ?></p>
-      <p class="p">Approval Status: <?= htmlspecialchars($row['approval_status'], ENT_QUOTES, 'UTF-8') ?></p>
-      <p class="p">Date Created: <?= htmlspecialchars((string) $row['date_created'], ENT_QUOTES, 'UTF-8') ?></p>
-           </div>
-           <?php if ($isManager): ?><form method="post" class="appointment-delete-form" onsubmit="return confirm('Delete this appointment?');"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['appointment_delete_csrf'], ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="appointment_id" value="<?= (int) $row['appointment_id'] ?>"><button type="submit" name="delete_appointment" class="appointment-delete-button">Delete Appointment</button></form><?php elseif ($isCounsellor): ?><?php if ($row['approval_status'] === 'Pending'): ?><form method="post" class="appointment-approval-form"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['appointment_approval_csrf'], ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="appointment_id" value="<?= (int) $row['appointment_id'] ?>"><button type="submit" name="appointment_decision" value="Approved" class="appointment-approve-button">Approve</button><button type="submit" name="appointment_decision" value="Declined" class="appointment-decline-button">Decline</button></form><?php endif; ?><a class="chatreport" href="#" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a><?php elseif ($isTeacher): ?><a class="chatreport" href="#" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a><?php else: ?><a class="chatreport" name="edit" href="report-chat.php?user_id=<?= (int)$row['user_id'] ?>">Chat</a><?php endif; ?>
+                <div class="appointmentprofile appointment-card">
+        <div class="appointment-card-header">
+            <div class="appointment-student-avatar">
+                <?php if ($studentAvatar['src'] !== ''): ?>
+                    <img class="profilepic3" src="<?= htmlspecialchars($studentAvatar['src'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) $row['name'], ENT_QUOTES, 'UTF-8') ?>">
+                <?php else: ?>
+                    <span class="appointment-avatar-fallback" aria-label="<?= htmlspecialchars((string) $row['name'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($studentAvatar['initials'], ENT_QUOTES, 'UTF-8') ?></span>
+                <?php endif; ?>
+            </div>
+            <div class="appointment-student-heading">
+                <h2><?= htmlspecialchars((string) $row['name'], ENT_QUOTES, 'UTF-8') ?></h2>
+                <span class="appointment-student-meta"><?= htmlspecialchars((string) $row['age'], ENT_QUOTES, 'UTF-8') ?> years &bull; <?= htmlspecialchars((string) $row['sex'], ENT_QUOTES, 'UTF-8') ?></span>
+            </div>
+            <span class="appointment-status-pill status-<?= strtolower(preg_replace('/[^a-z]+/', '-', (string) $appointmentDisplayStatus)) ?>"><?= htmlspecialchars((string) $appointmentDisplayStatus, ENT_QUOTES, 'UTF-8') ?></span>
+        </div>
+        <div class="appointment-metadata-grid">
+            <div class="appointment-metadata-item"><span>Concern</span><p><?= htmlspecialchars((string) $row['concern'], ENT_QUOTES, 'UTF-8') ?></p></div>
+            <div class="appointment-metadata-item"><span>Appointment Date</span><p><?= htmlspecialchars((string) $row['appointmentdate'], ENT_QUOTES, 'UTF-8') ?></p></div>
+            <div class="appointment-metadata-item"><span>Date Created</span><p><?= htmlspecialchars((string) $row['date_created'], ENT_QUOTES, 'UTF-8') ?></p></div>
+        </div>
+        <div class="appointment-reason-callout"><strong>Reason</strong><p><?= nl2br(htmlspecialchars((string) $row['reason'], ENT_QUOTES, 'UTF-8')) ?></p></div>
+        <div class="appointment-card-actions appointment-actions">
+            <?php if ($isManager): ?>
+                <form method="POST" action="appointments.php" class="appointment-delete-form" onsubmit="return confirm('Delete this appointment? This action cannot be undone.');">
+                    <input type="hidden" name="appointment_id" value="<?= (int) $row['appointment_id'] ?>">
+                    <button type="submit" name="delete_appointment" value="1" class="appointment-delete-button">Delete Appointment</button>
+                </form>
+
+            <?php elseif ($isCounsellor): ?>
+                <?php if ($appointmentDisplayStatus === 'Pending'): ?>
+                    <form method="POST" action="appointments.php" class="appointment-approval-form">
+                        <input type="hidden" name="appointment_id" value="<?= (int) $row['appointment_id'] ?>">
+                        <button type="submit" name="approve_appointment" value="1" class="appointment-approve-button">Approve</button>
+                        <button type="submit" name="decline_appointment" value="1" class="appointment-decline-button">Decline</button>
+                    </form>
+                <?php endif; ?>
+                <a class="chatreport btn-chat" href="appointments.php?open_chat=<?= (int) $row['user_id'] ?>" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a>
+            <?php elseif ($isTeacher): ?>
+                <a class="chatreport btn-chat" href="appointments.php?open_chat=<?= (int) $row['user_id'] ?>" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a>
+            <?php else: ?>
+                <a class="chatreport btn-chat" href="appointments.php?open_chat=<?= (int) $row['user_id'] ?>" data-open-chat data-chat-contact-id="<?= (int) $row['user_id'] ?>">Chat</a>
+            <?php endif; ?>
+        </div>
         <div class="pages">
         <?php $count_result = $conn->query("SELECT COUNT(*) AS total FROM appointments");
               if ($count_result === false) { die('Unable to count appointments.'); }
@@ -367,13 +444,22 @@ $startingrecord = ($page - 1) * $limit;
         <a id="pages2" href="?page=<?php echo $i; ?>"><?php echo $i ?></a>
         <?php } ?>
               </div>
-        <?php } } ?>
+                </div>
+<?php } } ?>
             </div>
         </section>
     </main>
-    <script src="../assets/js/animations.js" defer></script>
     <script src="../assets/js/sidebar.js" defer></script>
-    <script src="../assets/js/live-record-search.js" defer></script>
     <?php require_once __DIR__ . '/chat-widget.php'; renderFloatingChatWidget($conn); ?>
+    <?php if (isset($_GET['open_chat']) && (int) $_GET['open_chat'] > 0): ?>
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var trigger = document.querySelector('[data-open-chat][data-chat-contact-id="<?= (int) $_GET['open_chat'] ?>"]');
+        if (trigger) {
+          trigger.click();
+        }
+      });
+    </script>
+    <?php endif; ?>
 </body>
     </html>

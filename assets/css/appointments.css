@@ -580,7 +580,7 @@ body:has(> .sidebar) > .main-content {
   max-width: none;
   min-height: 100vh;
   margin: 0 0 0 var(--sidebar-width);
-  padding: 36px 42px 60px;
+  padding: 28px 32px;
 }
 
 .dashboard-header {
@@ -1945,7 +1945,7 @@ body:has(.profcontainer) > br {
   max-width: none;
   min-height: 100vh;
   margin: 0 0 0 260px;
-  padding: 36px 42px 60px;
+  padding: 28px 32px;
 }
 .dashboard-page .dashboard-header {
   display: flex;
@@ -3151,3 +3151,334 @@ body.dark-mode .appointment-management-message {
   background: #912018;
 }
 
+
+.appointment-student-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 200px;
+  height: 200px;
+  margin: 0 auto 16px;
+}
+.appointment-student-avatar .profilepic3,
+.appointment-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.appointment-avatar-fallback {
+  color: #2c5e43;
+  background: #fcfbf7;
+  border: 3px solid #cbd5e1;
+  font-size: 3rem;
+  font-weight: 700;
+}
+
+.dashboard-page .main-content {
+  position: relative;
+  z-index: 5;
+  pointer-events: auto;
+}
+.appointmentprofile,
+.appointment-card,
+.appointment-card-actions,
+.appointment-actions,
+.appointment-actions form,
+.appointment-card-actions button,
+.appointment-card-actions a,
+.appointment-actions button,
+.appointment-actions a {
+  position: relative;
+  z-index: 50;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.floating-chat-panel[hidden],
+.floating-chat-contacts-view[hidden],
+.floating-chat-conversation[hidden] {
+  display: none !important;
+  pointer-events: none !important;
+}
+.appointmentcontainer {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+  align-items: stretch;
+}
+.appointmentprofile {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: #fcfbf7;
+  border: 1px solid #dce7e0;
+  border-radius: 16px;
+  box-shadow: 0 8px 22px rgba(31, 68, 48, 0.07);
+  pointer-events: auto;
+}
+.appointment-card-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+}
+.appointment-student-avatar {
+  display: flex;
+  flex: 0 0 72px;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  margin: 0;
+}
+.appointment-student-avatar .profilepic3,
+.appointment-avatar-fallback {
+  display: flex;
+  width: 72px;
+  height: 72px;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #2c5e43;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center top;
+}
+.appointment-avatar-fallback {
+  color: #1f4430;
+  background: #fcfbf7;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+.appointment-student-heading {
+  min-width: 0;
+  flex: 1;
+}
+.appointment-student-heading h2 {
+  margin: 0 0 4px;
+  color: #1f4430;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+.appointment-student-meta {
+  display: inline-flex;
+  padding: 3px 9px;
+  color: #1f4430;
+  background: #edf4ef;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.appointment-status-pill {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.appointment-status-pill.status-pending { color: #81500a; background: #fff2d5; }
+.appointment-status-pill.status-approved { color: #1f4430; background: #e4f0e8; }
+.appointment-status-pill.status-declined { color: #8a2923; background: #fae9e6; }
+.appointment-metadata-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.appointment-metadata-item {
+  min-width: 0;
+  padding: 10px;
+  background: #f4f7f5;
+  border: 1px solid #e1e9e4;
+  border-radius: 10px;
+}
+.appointment-metadata-item > span,
+.appointment-reason-callout > strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #1f4430;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.appointment-metadata-item p,
+.appointment-reason-callout p {
+  margin: 0;
+  color: #34463b;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+.appointment-reason-callout {
+  padding: 10px 12px;
+  background: #f4f7f5;
+  border: 1px solid #e1e9e4;
+  border-left: 3px solid #2c5e43;
+  border-radius: 8px;
+}
+.appointment-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+.appointment-card-actions form { display: flex; gap: 10px; margin: 0; }
+.appointment-card-actions button,
+.appointment-card-actions a {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+.appointment-card-actions .appointment-approve-button { color: #fcfbf7; background: #2c5e43; }
+.appointment-card-actions .appointment-approve-button:hover { background: #1f4430; }
+.appointment-card-actions .appointment-decline-button,
+.appointment-card-actions .appointment-delete-button { color: #fcfbf7; background: #a9362c; }
+.appointment-card-actions .appointment-decline-button:hover,
+.appointment-card-actions .appointment-delete-button:hover { background: #842820; }
+.appointment-card-actions .chatreport { color: #1f4430; background: #e8f0eb; border-color: #d3e1d8; }
+.appointment-card-actions .chatreport:hover { background: #dce9e0; }
+@media (max-width: 640px) {
+  .appointment-metadata-grid { grid-template-columns: 1fr; }
+  .appointment-card-header { align-items: flex-start; flex-wrap: wrap; }
+  .appointment-status-pill { margin-left: 86px; }
+  .appointment-card-actions { justify-content: stretch; }
+  .appointment-card-actions form { flex: 1 1 100%; }
+  .appointment-card-actions form button,
+  .appointment-card-actions > button,
+  .appointment-card-actions > a { flex: 1 1 auto; }
+}
+
+.appointment-card {
+  position: relative;
+  z-index: 5;
+  pointer-events: auto;
+}
+
+/* Keep appointment cards in normal flow so pagination and chat controls cannot cover actions. */
+.appointmentcontainer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+}
+.appointment-card,
+.appointment-card::before,
+.appointment-card::after {
+  position: relative;
+  z-index: 10;
+  pointer-events: auto;
+}
+.appointment-card::before,
+.appointment-card::after { content: none; display: none; }
+.appointment-card form,
+.appointment-card button,
+.appointment-card a {
+  position: relative;
+  z-index: 20;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.appointment-reason-callout {
+  width: 100%;
+  display: block;
+  box-sizing: border-box;
+  text-align: left;
+  padding: 12px 16px;
+  margin-top: 12px;
+}
+
+.appointment-card,
+.appointment-card * {
+  pointer-events: auto !important;
+}
+.appointment-card-actions,
+.appointment-card-actions form,
+.appointment-card-actions a,
+.appointment-card-actions button {
+  position: relative !important;
+  z-index: 20 !important;
+  pointer-events: auto !important;
+  cursor: pointer;
+}
+.appointment-card-actions form { isolation: isolate; }
+.appointment-card-actions button { touch-action: manipulation; }
+
+/* Keep decorative page layers out of the appointment action hit areas. */
+.appointment-card::before,
+.appointment-card::after,
+.appointmentprofile::before,
+.appointmentprofile::after,
+.sidebar-hover-trigger {
+  pointer-events: none !important;
+}
+.appointment-card,
+.appointmentprofile {
+  position: relative;
+  z-index: 100;
+  pointer-events: auto;
+}
+.appointment-actions,
+.appointment-actions form,
+.appointment-actions button,
+.appointment-actions a {
+  position: relative;
+  z-index: 100;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.appointment-actions form {
+  isolation: isolate;
+}
+.floating-chat-panel[hidden] {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+/* Keep decorative page layers out of the appointment action hit areas. */
+.appointment-card::before,
+.appointment-card::after,
+.appointmentprofile::before,
+.appointmentprofile::after,
+.sidebar-hover-trigger {
+  pointer-events: none !important;
+}
+.appointment-card,
+.appointmentprofile {
+  position: relative;
+  z-index: 100;
+  pointer-events: auto;
+}
+.appointment-actions,
+.appointment-actions form,
+.appointment-actions button,
+.appointment-actions a {
+  position: relative;
+  z-index: 100;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.appointment-actions form {
+  isolation: isolate;
+}
+.floating-chat-panel[hidden] {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.appointment-status-pill.status-cancelled {
+  color: #475569;
+  background: #e2e8f0;
+}
