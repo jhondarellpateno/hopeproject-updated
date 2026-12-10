@@ -3637,3 +3637,61 @@ body.dashboard-page .sidebar .sidebar-user .user-avatar-sm img {
   height: 100%;
   place-items: center;
 }
+
+.counselor-response-card {
+  margin: 0 0 20px;
+  border-left: 4px solid #2c5e43;
+  background-color: #fcfbf7;
+}
+.counselor-response-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.counselor-response-heading h2 {
+  margin: 0 0 12px;
+  color: #1f4430;
+}
+.counselor-response-card h3 {
+  margin: 8px 0;
+  color: #1f4430;
+  font-size: 1rem;
+}
+.counselor-action-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 5px 11px;
+  border: 1px solid #cbdacf;
+  border-radius: 999px;
+  background-color: #eaf1ec;
+  color: #1f4430;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.counselor-response-notes {
+  margin: 0 0 12px;
+  color: #34473b;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.counselor-reviewed-by {
+  color: #47584d;
+}
+.assessment-response-message {
+  min-height: 42px;
+  padding: 9px 14px;
+  border: 1px solid #2c5e43;
+  border-radius: 8px;
+  background-color: #2c5e43;
+  color: #fcfbf7;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.assessment-response-message:hover,
+.assessment-response-message:focus-visible {
+  background-color: #1f4430;
+  border-color: #1f4430;
+}

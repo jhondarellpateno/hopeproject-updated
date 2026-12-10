@@ -52,21 +52,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($error === '') {
         $emailCheck = $conn->prepare('SELECT user_id FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1');
-        if ($emailCheck === false) { die('Unable to check the email address.'); }
+        if ($emailCheck === false) {
+            die('Unable to check the email address.');
+        }
         $emailCheck->bind_param('s', $email);
-        if (!$emailCheck->execute()) { die('Unable to check the email address.'); }
+        if (!$emailCheck->execute()) {
+            die('Unable to check the email address.');
+        }
         $emailExists = $emailCheck->get_result()->num_rows > 0;
         $emailCheck->close();
         if ($emailExists) {
             $error = 'This email address is already registered.';
         } else {
             $nameCheck = $conn->prepare('SELECT user_id FROM users WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1');
-            if ($nameCheck === false) { die('Unable to check the account name.'); }
+            if ($nameCheck === false) {
+                die('Unable to check the account name.');
+            }
             $nameCheck->bind_param('s', $name);
-            if (!$nameCheck->execute()) { die('Unable to check the account name.'); }
+            if (!$nameCheck->execute()) {
+                die('Unable to check the account name.');
+            }
             $nameExists = $nameCheck->get_result()->num_rows > 0;
             $nameCheck->close();
-            if ($nameExists) { $error = 'An account with this name already exists.'; }
+            if ($nameExists) {
+                $error = 'An account with this name already exists.';
+            }
         }
     }
     $profilePicture = '';
@@ -129,21 +139,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Create Account | H.O.P.E.</title>
     <link rel="stylesheet" href="../assets/css/mental-health-signup.css">
 </head>
+
 <body>
     <nav class="navbar">
         <div class="nav-container">
             <a class="portal-brand-link" href="../index.php"><img src="../images/hope-logo.png" alt="H.O.P.E." class="logo"></a>
-            <div class="nav-container2"><ul>
-                <li><a href="../index.php#home">Home</a></li>
-                <li><a href="mental-health-login.php">Login</a></li>
-                <li><a href="mental-health-signup.php" aria-current="page">Sign Up</a></li>
-            </ul></div>
+            <div class="nav-container2">
+                <ul>
+                    <li><a href="../index.php#home">Home</a></li>
+                    <li><a href="mental-health-login.php">Login</a></li>
+                    <li><a href="mental-health-signup.php" aria-current="page">Sign Up</a></li>
+                </ul>
+            </div>
         </div>
     </nav>
     <main class="registercontainer1">
@@ -153,15 +167,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <h2>Take a confident first step toward wellbeing.</h2>
                 <ul class="auth-benefits signup-feature-list">
                     <li>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.5 2.5L16 9"></path></svg>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9"></circle>
+                            <path d="m8 12 2.5 2.5L16 9"></path>
+                        </svg>
                         <span>Instant account activation</span>
                     </li>
                     <li>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <rect x="3" y="5" width="18" height="16" rx="2"></rect>
+                            <path d="M16 3v4M8 3v4M3 10h18"></path>
+                        </svg>
                         <span>Easy appointment scheduling</span>
                     </li>
                     <li>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6a7.5 7.5 0 1 1 17-3.5Z"></path><path d="M8 11h8M8 14h5"></path></svg>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6a7.5 7.5 0 1 1 17-3.5Z"></path>
+                            <path d="M8 11h8M8 14h5"></path>
+                        </svg>
                         <span>Confidential guidance chat</span>
                     </li>
                 </ul>
@@ -195,7 +218,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
                         <div class="signup-field">
                             <label for="age">Age</label>
-                            <input id="age" name="age" type="number" min="0" max="120" value="<?= htmlspecialchars($formValues['age'], ENT_QUOTES, 'UTF-8') ?>" readonly aria-live="polite">
+                            <input id="age" name="age" type="number" min="0" max="120" value="<?= htmlspecialchars($formValues['age'], ENT_QUOTES, 'UTF-8') ?>" required>
                         </div>
                         <div class="signup-field">
                             <label for="sex">Sex</label>
@@ -226,23 +249,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </section>
         </div>
     </main>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const dob = document.getElementById('dob');
-    const age = document.getElementById('age');
-    if (!dob || !age) return;
-    function updateAge() {
-        if (!dob.value) { age.value = ''; return; }
-        const birthDate = new Date(dob.value + 'T00:00:00');
-        const today = new Date();
-        let years = today.getFullYear() - birthDate.getFullYear();
-        const beforeBirthday = today.getMonth() < birthDate.getMonth() || (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate());
-        if (beforeBirthday) years--;
-        age.value = years >= 0 ? years : '';
-    }
-    dob.addEventListener('change', updateAge);
-    updateAge();
-});
-</script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const dob = document.getElementById('dob');
+            const age = document.getElementById('age');
+            if (!dob || !age) return;
+
+            function updateAge() {
+                if (!dob.value) {
+                    age.value = '';
+                    return;
+                }
+                const birthDate = new Date(dob.value + 'T00:00:00');
+                const today = new Date();
+                let years = today.getFullYear() - birthDate.getFullYear();
+                const beforeBirthday = today.getMonth() < birthDate.getMonth() || (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate());
+                if (beforeBirthday) years--;
+                age.value = years >= 0 ? years : '';
+            }
+            dob.addEventListener('change', updateAge);
+            updateAge();
+        });
+    </script>
 </body>
+
 </html>

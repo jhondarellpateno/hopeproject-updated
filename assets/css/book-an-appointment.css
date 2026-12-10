@@ -3635,3 +3635,19 @@ body.dashboard-page .sidebar .sidebar-user .user-avatar-sm img {
     stroke-dashoffset: 0;
   }
 }
+
+.scheduled-appointment-card.is-counsellor-follow-up {
+  border-color: #2c5e43;
+  background-color: #fcfbf7;
+}
+.scheduled-follow-up-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 5px 10px;
+  border: 1px solid #cbdacf;
+  border-radius: 999px;
+  background-color: #eaf1ec;
+  color: #1f4430;
+  font-size: 0.75rem;
+  font-weight: 700;
+}

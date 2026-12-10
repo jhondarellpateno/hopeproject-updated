@@ -46,6 +46,44 @@ if (!empty($profile['profilepic'])) {
         }
     }
 }
+
+require_once __DIR__ . '/intake-assessment-schema.php';
+ensureIntakeAssessmentsTable($conn);
+$assessmentResponseStatement = $conn->prepare("SELECT a.assessment_id, a.counselor_action_status, a.counselor_notes,
+        a.reviewed_by, a.submitted_at, reviewer.name AS reviewed_by_name
+    FROM intake_assessments AS a
+    LEFT JOIN users AS reviewer ON reviewer.user_id = a.reviewed_by
+    WHERE a.user_id = ?
+    ORDER BY a.submitted_at DESC, a.assessment_id DESC LIMIT 1");
+if ($assessmentResponseStatement === false) {
+    die('Unable to load your counsellor response.');
+}
+$assessmentResponseStatement->bind_param('i', $userId);
+if (!$assessmentResponseStatement->execute()) {
+    die('Unable to load your counsellor response.');
+}
+$assessmentResponse = $assessmentResponseStatement->get_result()->fetch_assoc();
+$assessmentResponseStatement->close();
+
+$followUpStatement = $conn->prepare("SELECT a.appointment_id, a.concern, a.reason,
+        COALESCE(a.appointmentdate, TIMESTAMP(a.appointment_date, a.appointment_time)) AS scheduled_at,
+        counsellor.name AS counselor_name
+    FROM appointments AS a
+    LEFT JOIN users AS counsellor ON counsellor.user_id = COALESCE(a.counselor_id, a.guidance_id)
+    WHERE (a.user_id = ? OR a.student_id = ?)
+    AND a.concern = 'Counsellor Follow-Up'
+    AND a.approval_status = 'Approved'
+    AND COALESCE(a.appointmentdate, TIMESTAMP(a.appointment_date, a.appointment_time)) >= NOW()
+    ORDER BY scheduled_at ASC, a.appointment_id ASC");
+if ($followUpStatement === false) {
+    die('Unable to load your counsellor-scheduled follow-ups.');
+}
+$followUpStatement->bind_param('ii', $userId, $userId);
+if (!$followUpStatement->execute()) {
+    die('Unable to load your counsellor-scheduled follow-ups.');
+}
+$upcomingCounsellorFollowUps = $followUpStatement->get_result()->fetch_all(MYSQLI_ASSOC);
+$followUpStatement->close();
 ?>
 <!doctype html>
 <html lang="en">
@@ -85,6 +123,44 @@ if (!empty($profile['profilepic'])) {
       <p>Connect with a guidance counsellor, schedule an appointment, or explore assessments and resources at your own pace.</p>
       <div class="student-actions"><a class="dashboard-button btn-primary" href="book-an-appointment.php">Book an Appointment</a><a class="dashboard-button btn-secondary" href="assessments.php">Explore Assessments</a></div>
     </section>
+    <?php if ($upcomingCounsellorFollowUps): ?>
+      <section class="student-follow-up-notice dashboard-card" aria-labelledby="student-follow-up-title">
+        <span class="student-follow-up-badge">UPCOMING APPOINTMENT</span>
+        <h2 id="student-follow-up-title">Counsellor Scheduled Follow-Up</h2>
+        <?php foreach ($upcomingCounsellorFollowUps as $followUp): ?>
+          <?php
+          $followUpTimestamp = strtotime((string) ($followUp['scheduled_at'] ?? ''));
+          $followUpDateLabel = $followUpTimestamp !== false ? date('F j, Y', $followUpTimestamp) : 'Date to be confirmed';
+          $followUpTimeLabel = $followUpTimestamp !== false ? date('g:i A', $followUpTimestamp) : 'Time to be confirmed';
+          $followUpPurpose = trim((string) ($followUp['reason'] ?? '')) ?: 'Counsellor follow-up';
+          ?>
+          <article class="student-follow-up-entry">
+            <p><strong>Scheduled with:</strong> <?= htmlspecialchars((string) ($followUp['counselor_name'] ?? 'Guidance Counsellor'), ENT_QUOTES, 'UTF-8') ?></p>
+            <p><strong>Date and time:</strong> <?= htmlspecialchars($followUpDateLabel . ' at ' . $followUpTimeLabel, ENT_QUOTES, 'UTF-8') ?></p>
+            <p><strong>Purpose:</strong> <?= htmlspecialchars($followUpPurpose, ENT_QUOTES, 'UTF-8') ?></p>
+          </article>
+        <?php endforeach; ?>
+        <a href="book-an-appointment.php" class="dashboard-button btn-secondary">View Appointments</a>
+      </section>
+    <?php endif; ?>
+    <?php
+    $dashboardResponseStatus = trim((string) ($assessmentResponse['counselor_action_status'] ?? ''));
+    $dashboardResponseNotes = trim((string) ($assessmentResponse['counselor_notes'] ?? ''));
+    $dashboardReviewedById = (int) ($assessmentResponse['reviewed_by'] ?? 0);
+    $dashboardReviewedByName = trim((string) ($assessmentResponse['reviewed_by_name'] ?? ''));
+    ?>
+    <?php if ($assessmentResponse && ($dashboardResponseStatus !== '' || $dashboardResponseNotes !== '')): ?>
+      <section class="student-counselor-response dashboard-card" aria-labelledby="student-counselor-response-title">
+        <div class="student-counselor-response-heading">
+          <div><span class="card-tag">ASSESSMENT FOLLOW-UP</span><h2 id="student-counselor-response-title">Counsellor Response &amp; Follow-Up</h2></div>
+          <span class="student-response-status"><?= htmlspecialchars($dashboardResponseStatus !== '' ? $dashboardResponseStatus : 'Response added', ENT_QUOTES, 'UTF-8') ?></span>
+        </div>
+        <h3>Counsellor Notes / Action Plan</h3>
+        <p class="student-response-notes"><?= $dashboardResponseNotes !== '' ? nl2br(htmlspecialchars($dashboardResponseNotes, ENT_QUOTES, 'UTF-8')) : 'No notes or action plan have been added yet.' ?></p>
+        <p><strong>Reviewed By:</strong> <?= htmlspecialchars($dashboardReviewedByName !== '' ? $dashboardReviewedByName : 'Not assigned', ENT_QUOTES, 'UTF-8') ?></p>
+        <button type="button" class="dashboard-button btn-primary student-message-counsellor" data-open-chat <?= $dashboardReviewedById > 0 ? 'data-chat-contact-id="' . $dashboardReviewedById . '"' : '' ?>>Message Counsellor</button>
+      </section>
+    <?php endif; ?>
     <section class="student-dashboard-grid">
       <section class="student-profile dashboard-card">
         <div class="card-header">

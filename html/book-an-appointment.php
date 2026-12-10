@@ -270,17 +270,17 @@ if (!$counselorStatement->execute()) {
 $guidanceCounsellors = $counselorStatement->get_result();
 $counsellorCount = $guidanceCounsellors->num_rows;
 
-$appointmentsStatement = $conn->prepare("SELECT a.appointment_id, a.appointment_date, a.appointment_time,
-        a.appointmentdate, a.approval_status, a.status, a.reason,
+$appointmentsStatement = $conn->prepare("SELECT a.appointment_id, a.user_id, a.student_id, a.concern,
+        a.appointment_date, a.appointment_time, a.appointmentdate, a.approval_status, a.status, a.reason,
         counsellor.name AS counselor_name
     FROM appointments AS a
     LEFT JOIN users AS counsellor ON counsellor.user_id = COALESCE(a.counselor_id, a.guidance_id)
-    WHERE COALESCE(a.student_id, a.user_id) = ?
-    ORDER BY COALESCE(a.appointment_date, DATE(a.appointmentdate)) DESC, a.appointment_id DESC");
+    WHERE a.user_id = ? OR a.student_id = ?
+    ORDER BY COALESCE(a.appointmentdate, TIMESTAMP(a.appointment_date, a.appointment_time)) DESC, a.appointment_id DESC");
 if ($appointmentsStatement === false) {
     die('Unable to prepare your appointment list.');
 }
-$appointmentsStatement->bind_param('i', $userId);
+$appointmentsStatement->bind_param('ii', $userId, $userId);
 if (!$appointmentsStatement->execute()) {
     die('Unable to load your appointments.');
 }
@@ -461,8 +461,18 @@ $scheduledAppointments = $appointmentsStatement->get_result();
                         $appointmentTime = (string) ($appointment['appointment_time'] ?: substr((string) $appointment['appointmentdate'], 11));
                         $timeValue = $appointmentTime !== '' ? strtotime($appointmentTime) : false;
                         $timeLabel = $timeValue === false ? 'Time to be confirmed' : date('g:i A', $timeValue);
+                        $appointmentConcern = trim((string) ($appointment['concern'] ?? ''));
+                        $isCounsellorFollowUp = strcasecmp($appointmentConcern, 'Counsellor Follow-Up') === 0;
+                        $appointmentTimestamp = !empty($appointment['appointmentdate'])
+                            ? strtotime((string) $appointment['appointmentdate'])
+                            : strtotime($appointmentDate . ' ' . $appointmentTime);
+                        $isUpcomingCounsellorFollowUp = $isCounsellorFollowUp
+                            && $displayStatus === 'Approved'
+                            && $appointmentTimestamp !== false
+                            && $appointmentTimestamp >= time();
                         ?>
-                        <article class="scheduled-appointment-card">
+                        <article class="scheduled-appointment-card<?= $isUpcomingCounsellorFollowUp ? ' is-counsellor-follow-up' : '' ?>">
+                            <?php if ($isUpcomingCounsellorFollowUp): ?><span class="scheduled-follow-up-badge">Counsellor Scheduled Follow-Up</span><?php endif; ?>
                             <div class="scheduled-appointment-details">
                                 <h3><?= $escape($appointment['counselor_name'] ?? 'Guidance Counsellor') ?></h3>
                                 <p><?= $escape($appointmentDate) ?> &bull; <?= $escape($timeLabel) ?></p>

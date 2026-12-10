@@ -384,13 +384,29 @@
                 exit('Choose a future appointment time and enter a brief reason.');
             }
             $scheduledDate = $appointmentDate->format('Y-m-d H:i:s');
+            $scheduledDateOnly = $appointmentDate->format('Y-m-d');
+            $scheduledTimeOnly = $appointmentDate->format('H:i:s');
             $concern = 'Counsellor Follow-Up';
-            $appointmentStatement = $conn->prepare('INSERT INTO appointments (guidance_id, user_id, concern, reason, appointmentdate) VALUES (?, ?, ?, ?, ?)');
+            $appointmentStatement = $conn->prepare("INSERT INTO appointments
+                (guidance_id, user_id, concern, reason, appointmentdate, approval_status,
+                 student_id, counselor_id, appointment_date, appointment_time, status)
+                VALUES (?, ?, ?, ?, ?, 'Approved', ?, ?, ?, ?, 'Approved')");
             if ($appointmentStatement === false) {
                 die('Unable to prepare the appointment.');
             }
             $studentId = (int) $assessmentTarget['user_id'];
-            $appointmentStatement->bind_param('iisss', $user_id2, $studentId, $concern, $reason, $scheduledDate);
+            $appointmentStatement->bind_param(
+                'iisssiiss',
+                $user_id2,
+                $studentId,
+                $concern,
+                $reason,
+                $scheduledDate,
+                $studentId,
+                $user_id2,
+                $scheduledDateOnly,
+                $scheduledTimeOnly
+            );
             if (!$appointmentStatement->execute()) {
                 die('Unable to schedule the appointment.');
             }

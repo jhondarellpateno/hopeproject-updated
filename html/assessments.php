@@ -80,7 +80,13 @@ if (empty($_SESSION['intake_assessment_csrf'])) {
     $_SESSION['intake_assessment_csrf'] = bin2hex(random_bytes(32));
 }
 $csrfToken = $_SESSION['intake_assessment_csrf'];
-$existingStatement = $conn->prepare('SELECT user_id, student_name, student_age, assessment_date, responses_json, submitted_at, status, is_high_risk, risk_flags, consent_given FROM intake_assessments WHERE user_id = ? LIMIT 1');
+$existingStatement = $conn->prepare("SELECT a.user_id, a.assessment_id, a.student_name, a.student_age, a.assessment_date,
+    a.responses_json, a.submitted_at, a.status, a.is_high_risk, a.risk_flags, a.consent_given,
+    a.counselor_action_status, a.counselor_notes, a.reviewed_by, reviewer.name AS reviewed_by_name
+    FROM intake_assessments AS a
+    LEFT JOIN users AS reviewer ON reviewer.user_id = a.reviewed_by
+    WHERE a.user_id = ?
+    ORDER BY a.submitted_at DESC, a.assessment_id DESC LIMIT 1");
 if ($existingStatement === false) {
     die('Unable to load your questionnaire.');
 }
@@ -366,6 +372,24 @@ $existingStatus = (string) ($existingAssessment['status'] ?? 'draft');
                     </div>
                 </section>
             <?php endif; ?>
+        <?php endif; ?>
+        <?php
+        $counselorActionStatus = trim((string) ($existingAssessment['counselor_action_status'] ?? ''));
+        $counselorResponseNotes = trim((string) ($existingAssessment['counselor_notes'] ?? ''));
+        $reviewedById = (int) ($existingAssessment['reviewed_by'] ?? 0);
+        $reviewedByName = trim((string) ($existingAssessment['reviewed_by_name'] ?? ''));
+        ?>
+        <?php if ($counselorActionStatus !== '' || $counselorResponseNotes !== ''): ?>
+            <section class="intake-section counselor-response-card" aria-labelledby="counselor-response-title">
+                <div class="counselor-response-heading">
+                    <h2 id="counselor-response-title">Counsellor Response &amp; Follow-Up</h2>
+                    <span class="counselor-action-badge"><?= $escape($counselorActionStatus !== '' ? $counselorActionStatus : 'Response added') ?></span>
+                </div>
+                <h3>Counsellor Notes / Action Plan</h3>
+                <p class="counselor-response-notes"><?= $counselorResponseNotes !== '' ? nl2br($escape($counselorResponseNotes)) : 'No notes or action plan have been added yet.' ?></p>
+                <p class="counselor-reviewed-by"><strong>Reviewed By:</strong> <?= $escape($reviewedByName !== '' ? $reviewedByName : 'Not assigned') ?></p>
+                <button type="button" class="assessment-response-message" data-open-chat <?= $reviewedById > 0 ? 'data-chat-contact-id="' . $reviewedById . '"' : '' ?>>Message Counsellor</button>
+            </section>
         <?php endif; ?>
 
         <form class="intake-form" method="POST" action="assessments.php" data-assessment-form>

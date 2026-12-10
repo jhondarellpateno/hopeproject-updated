@@ -617,3 +617,90 @@ body.dashboard-page .sidebar .sidebar-brand img {
   }
 }
 
+.student-follow-up-notice {
+  border-left: 4px solid #2c5e43;
+  background-color: #fcfbf7;
+}
+.student-follow-up-badge {
+  display: inline-flex;
+  padding: 4px 10px;
+  border: 1px solid #cbdacf;
+  border-radius: 999px;
+  background-color: #eaf1ec;
+  color: #1f4430;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.student-follow-up-notice h2,
+.student-counselor-response h2 {
+  margin: 10px 0 12px;
+  color: #1f4430;
+  font-size: 1.3rem;
+}
+.student-follow-up-entry {
+  padding: 12px 14px;
+  margin: 12px 0;
+  border: 1px solid #dce5de;
+  border-radius: 10px;
+  background-color: #f3f7f4;
+}
+.student-follow-up-entry p,
+.student-counselor-response p {
+  margin: 6px 0;
+}
+.student-follow-up-entry p,
+.student-response-notes {
+  color: #34473b;
+}
+.student-counselor-response {
+  border-left: 4px solid #2c5e43;
+  background-color: #fcfbf7;
+}
+.student-counselor-response-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.student-counselor-response-heading h2 {
+  margin-bottom: 0;
+}
+.student-response-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 5px 11px;
+  border: 1px solid #cbdacf;
+  border-radius: 999px;
+  background-color: #eaf1ec;
+  color: #1f4430;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.student-counselor-response h3 {
+  margin: 14px 0 6px;
+  color: #1f4430;
+  font-size: 1rem;
+}
+.student-response-notes {
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.student-message-counsellor {
+  margin-top: 8px;
+  color: #fcfbf7;
+  background-color: #2c5e43;
+  border-color: #2c5e43;
+}
+.student-message-counsellor:hover,
+.student-message-counsellor:focus-visible {
+  background-color: #1f4430;
+  border-color: #1f4430;
+}
+@media (max-width: 600px) {
+  .student-counselor-response-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
