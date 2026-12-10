@@ -5,7 +5,7 @@
         header("Location: ../index.php");
         exit();
     }
-    $roleKey = strtolower(str_replace([' ', '-', '_'], '', (string)($_SESSION['user_type'] ?? '')));
+    $roleKey = strtolower(preg_replace('/[^a-z]/i', '', (string) ($_SESSION['user_type'] ?? '')));
     if ($roleKey === 'teacher') {
         header("Location: teacher-homepage.php");
         exit();
@@ -17,14 +17,17 @@
         'manager' => 'manager-homepage.php',
         'admin' => 'manager-homepage.php',
         'guidancecounsellor' => 'guidance-counsellor-homepage.php',
-        'guidancecounselor' => 'guidance-counsellor-homepage.php'
+        'guidancecounselor' => 'guidance-counsellor-homepage.php',
+        'guidance' => 'guidance-counsellor-homepage.php',
+        'counselor' => 'guidance-counsellor-homepage.php',
+        'counsellor' => 'guidance-counsellor-homepage.php'
     ][$roleKey] ?? '../index.php';
-    if(!in_array($roleKey, ['manager','admin','superadmin','teacher','guidancecounsellor','guidancecounselor'], true)){
+    if(!in_array($roleKey, ['manager','admin','superadmin','teacher','guidance','counselor','counsellor','guidancecounsellor','guidancecounselor'], true)){
         header("Location: " . $portalHomePage);
         exit();
     }
     $isTeacher = ($roleKey === 'teacher');
-    $isCounsellor = in_array($roleKey, ['guidancecounsellor','guidancecounselor'], true);
+    $isCounsellor = in_array($roleKey, ['guidance','counselor','counsellor','guidancecounsellor','guidancecounselor'], true);
     $isManager = in_array($roleKey, ['manager', 'admin', 'superadmin'], true);
     if ($isManager && isset($_GET['open_chat']) && (int)$_GET['open_chat'] > 0) {
         header('Location: report-chat.php?user_id=' . (int)$_GET['open_chat']);
@@ -125,15 +128,22 @@ if ($appointmentStatusColumn->num_rows === 0) {
             http_response_code(400);
             exit('Invalid appointment decision.');
         }
-        $approvalStatement = $conn->prepare("UPDATE appointments SET approval_status = ? WHERE appointment_id = ?");
+        $approvalStatement = $conn->prepare("UPDATE appointments
+            SET approval_status = ?
+            WHERE appointment_id = ? AND counselor_id = ? AND approval_status = 'Pending'");
         if ($approvalStatement === false) {
             die('Unable to prepare the appointment decision.');
         }
-        $approvalStatement->bind_param('si', $decision, $appointmentId);
+        $approvalStatement->bind_param('sii', $decision, $appointmentId, $user_id2);
         if (!$approvalStatement->execute()) {
             die('Unable to update the appointment decision.');
         }
+        $updatedAppointment = $approvalStatement->affected_rows === 1;
         $approvalStatement->close();
+        if (!$updatedAppointment) {
+            http_response_code(404);
+            exit('Appointment not found or not assigned to this counsellor.');
+        }
         require_once __DIR__ . '/activity-log-schema.php';
         ensureActivityLogsTable($conn);
         logActivity($conn, $user_id2, $sidebar_name, $sidebar_role, 'Appointment ' . $decision, $decision . ' appointment #' . $appointmentId . '.');
@@ -302,14 +312,20 @@ if ($page < 1) {
 }
 
 $startingrecord = ($page - 1) * $limit;
+$counsellorFilterSql = $isCounsellor ? ' AND appointments.counselor_id = ?' : '';
+$counsellorWhereSql = $isCounsellor ? ' WHERE appointments.counselor_id = ?' : '';
     if(isset($_GET['search1']) && trim((string) $_GET['search1']) !== ''){
     $search1 = trim((string) $_GET['search1']);
     $searchTerm = '%' . $search1 . '%';
-    $searchappointments = $conn->prepare("SELECT * FROM appointments INNER JOIN users ON users.user_id = appointments.user_id WHERE users.name LIKE ? ORDER BY appointments.appointmentdate ASC LIMIT ? OFFSET ?");
+    $searchappointments = $conn->prepare("SELECT * FROM appointments INNER JOIN users ON users.user_id = appointments.user_id WHERE users.name LIKE ?{$counsellorFilterSql} ORDER BY appointments.appointmentdate ASC LIMIT ? OFFSET ?");
     if ($searchappointments === false) {
         die('Unable to prepare appointment search.');
     }
-    $searchappointments->bind_param('sii', $searchTerm, $limit, $startingrecord);
+    if ($isCounsellor) {
+        $searchappointments->bind_param('siii', $searchTerm, $user_id2, $limit, $startingrecord);
+    } else {
+        $searchappointments->bind_param('sii', $searchTerm, $limit, $startingrecord);
+    }
     if (!$searchappointments->execute()) {
         die('Unable to search appointments.');
     }
@@ -363,9 +379,13 @@ $startingrecord = ($page - 1) * $limit;
             <?php endif; ?>
         </div>
         <div class="pages">
-        <?php $countStatement = $conn->prepare('SELECT COUNT(*) AS total FROM appointments INNER JOIN users ON users.user_id = appointments.user_id WHERE users.name LIKE ?');
+        <?php $countStatement = $conn->prepare("SELECT COUNT(*) AS total FROM appointments INNER JOIN users ON users.user_id = appointments.user_id WHERE users.name LIKE ?{$counsellorFilterSql}");
               if ($countStatement === false) { die('Unable to prepare appointment count.'); }
-              $countStatement->bind_param('s', $searchTerm);
+              if ($isCounsellor) {
+                  $countStatement->bind_param('si', $searchTerm, $user_id2);
+              } else {
+                  $countStatement->bind_param('s', $searchTerm);
+              }
               if (!$countStatement->execute()) { die('Unable to count matching appointments.'); }
               $count_result = $countStatement->get_result();
               $count_row = $count_result->fetch_assoc();
@@ -380,9 +400,13 @@ $startingrecord = ($page - 1) * $limit;
     </div>
         <?php } }
         else if(empty($_GET['search1'])){
-           $defaultappointments = $conn->prepare("SELECT * FROM appointments INNER JOIN users ON users.user_id = appointments.user_id ORDER BY appointments.appointmentdate ASC LIMIT ? OFFSET ?");
+           $defaultappointments = $conn->prepare("SELECT * FROM appointments INNER JOIN users ON users.user_id = appointments.user_id{$counsellorWhereSql} ORDER BY appointments.appointmentdate ASC LIMIT ? OFFSET ?");
            if ($defaultappointments === false) { die('Unable to prepare the appointment list.'); }
-           $defaultappointments->bind_param('ii', $limit, $startingrecord);
+           if ($isCounsellor) {
+               $defaultappointments->bind_param('iii', $user_id2, $limit, $startingrecord);
+           } else {
+               $defaultappointments->bind_param('ii', $limit, $startingrecord);
+           }
            if (!$defaultappointments->execute()) { die('Unable to load appointments.'); }
            $appointments2 = $defaultappointments->get_result();
            $defaultappointments->close();
@@ -434,10 +458,20 @@ $startingrecord = ($page - 1) * $limit;
             <?php endif; ?>
         </div>
         <div class="pages">
-        <?php $count_result = $conn->query("SELECT COUNT(*) AS total FROM appointments");
-              if ($count_result === false) { die('Unable to count appointments.'); }
-              $count_row = $count_result->fetch_assoc();
-              $total = $count_row['total'];
+        <?php if ($isCounsellor) {
+                  $countStatement = $conn->prepare('SELECT COUNT(*) AS total FROM appointments WHERE counselor_id = ?');
+                  if ($countStatement === false) { die('Unable to prepare appointment count.'); }
+                  $countStatement->bind_param('i', $user_id2);
+                  if (!$countStatement->execute()) { die('Unable to count appointments.'); }
+                  $count_result = $countStatement->get_result();
+                  $count_row = $count_result->fetch_assoc();
+                  $countStatement->close();
+              } else {
+                  $count_result = $conn->query('SELECT COUNT(*) AS total FROM appointments');
+                  if ($count_result === false) { die('Unable to count appointments.'); }
+                  $count_row = $count_result->fetch_assoc();
+              }
+              $total = (int) ($count_row['total'] ?? 0);
               $total_pages = ceil($total / $limit);
               for($i = 1; $i <= $total_pages; $i++) {
         ?>

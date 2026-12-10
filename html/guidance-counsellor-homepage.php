@@ -8,24 +8,27 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $user_id = (int) $_SESSION['user_id'];
-$roleKey = strtolower(str_replace([' ', '-', '_'], '', (string) ($_SESSION['user_type'] ?? '')));
+$roleKey = strtolower(preg_replace('/[^a-z]/i', '', (string) ($_SESSION['user_type'] ?? '')));
 $portalHomePage = [
   'teacher' => 'teacher-homepage.php',
   'student' => 'student-homepage.php',
   'manager' => 'manager-homepage.php',
   'admin' => 'manager-homepage.php',
   'guidancecounsellor' => 'guidance-counsellor-homepage.php',
-  'guidancecounselor' => 'guidance-counsellor-homepage.php'
+  'guidancecounselor' => 'guidance-counsellor-homepage.php',
+  'guidance' => 'guidance-counsellor-homepage.php',
+  'counselor' => 'guidance-counsellor-homepage.php',
+  'counsellor' => 'guidance-counsellor-homepage.php'
 ][$roleKey] ?? '../index.php';
-if (!in_array($roleKey, ['guidancecounsellor', 'guidancecounselor'], true)) {
+if (!in_array($roleKey, ['guidance', 'counselor', 'counsellor', 'guidancecounsellor', 'guidancecounselor'], true)) {
   header("Location: " . $portalHomePage);
   exit();
 }
 
 $result = mysqli_query($conn, "SELECT name, email, age, sex, address, profilepic, user_status, user_type FROM users WHERE user_id='$user_id'");
 $user = ($result && mysqli_num_rows($result) > 0) ? mysqli_fetch_assoc($result) : [];
-$currentRoleKey = strtolower(str_replace([' ', '-', '_'], '', (string) ($user['user_type'] ?? '')));
-if (!$user || !in_array($currentRoleKey, ['guidancecounsellor', 'guidancecounselor'], true) || $user['user_status'] !== 'Approved') {
+$currentRoleKey = strtolower(preg_replace('/[^a-z]/i', '', (string) ($user['user_type'] ?? '')));
+if (!$user || !in_array($currentRoleKey, ['guidance', 'counselor', 'counsellor', 'guidancecounsellor', 'guidancecounselor'], true) || $user['user_status'] !== 'Approved') {
   session_unset();
   session_destroy();
   header("Location: mental-health-login.php");
@@ -78,6 +81,16 @@ if ($unreadTeacherReferralCountResult === false) {
   die('Unable to load teacher referral alerts.');
 }
 $unreadTeacherReferralCount = (int) ($unreadTeacherReferralCountResult->fetch_assoc()['unread_count'] ?? 0);
+$appointmentCountStatement = $conn->prepare('SELECT COUNT(*) AS appointment_count FROM appointments WHERE counselor_id = ?');
+if ($appointmentCountStatement === false) {
+  die('Unable to load assigned appointments.');
+}
+$appointmentCountStatement->bind_param('i', $user_id);
+if (!$appointmentCountStatement->execute()) {
+  die('Unable to load assigned appointments.');
+}
+$assignedAppointmentCount = (int) ($appointmentCountStatement->get_result()->fetch_assoc()['appointment_count'] ?? 0);
+$appointmentCountStatement->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -218,7 +231,7 @@ $unreadTeacherReferralCount = (int) ($unreadTeacherReferralCountResult->fetch_as
             <line x1="3" y1="10" x2="21" y2="10"></line>
           </svg></div>
         <div class="stat-data"><span class="stat-label">APPOINTMENTS</span>
-          <h3 class="stat-number">&rarr;</h3><span class="stat-subtext">Review and manage appointments</span>
+          <h3 class="stat-number"><?= $assignedAppointmentCount ?></h3><span class="stat-subtext">Assigned appointments to review</span>
         </div>
       </a>
       <a href="reports.php" class="stat-card dashboard-card stat-card-interactive">

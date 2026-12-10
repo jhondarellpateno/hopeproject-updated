@@ -5,7 +5,7 @@
         header("Location: ../index.php");
         exit();
     }
-    $roleKey = strtolower(str_replace([' ', '-', '_'], '', (string)($_SESSION['user_type'] ?? '')));
+    $roleKey = strtolower(preg_replace('/[^a-z]/i', '', (string) ($_SESSION['user_type'] ?? '')));
     $portalHomePage = [
         'teacher' => 'teacher-homepage.php',
         'student' => 'student-homepage.php',
@@ -13,14 +13,17 @@
         'manager' => 'manager-homepage.php',
         'admin' => 'manager-homepage.php',
         'guidancecounsellor' => 'guidance-counsellor-homepage.php',
-        'guidancecounselor' => 'guidance-counsellor-homepage.php'
+        'guidancecounselor' => 'guidance-counsellor-homepage.php',
+        'guidance' => 'guidance-counsellor-homepage.php',
+        'counselor' => 'guidance-counsellor-homepage.php',
+        'counsellor' => 'guidance-counsellor-homepage.php'
     ][$roleKey] ?? '../index.php';
-    if(!in_array($roleKey, ['manager','admin','superadmin','teacher','guidancecounsellor','guidancecounselor'], true)){
+    if(!in_array($roleKey, ['manager','admin','superadmin','teacher','guidance','counselor','counsellor','guidancecounsellor','guidancecounselor'], true)){
         header("Location: " . $portalHomePage);
         exit();
     }
     $isTeacher = ($roleKey === 'teacher');
-    $isCounsellor = in_array($roleKey, ['guidancecounsellor','guidancecounselor'], true);
+    $isCounsellor = in_array($roleKey, ['guidance','counselor','counsellor','guidancecounsellor','guidancecounselor'], true);
     $user_id2 = (int)$_SESSION['user_id'];
 
     $profile = "SELECT name, profilepic, user_type FROM users WHERE user_id='$user_id2'";

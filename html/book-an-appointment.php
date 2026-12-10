@@ -194,6 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && is_string($postedAction) && in_arra
         if (!$selectedCounselor) {
             $bookingError = 'Select an approved Guidance Counsellor before booking.';
         } else {
+            $bookingValues['counselor_id'] = (int) $selectedCounselor['user_id'];
             $bookingValues['counselor_name'] = (string) $selectedCounselor['name'];
             $dateParts = [];
             $hasValidDate = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $bookingValues['date'], $dateParts)
